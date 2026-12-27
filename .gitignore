@@ -1,0 +1,23 @@
+# Signing & local secrets (NEVER commit)
+*.p12
+*.jks
+*.keystore
+keystore.properties
+local.properties
+
+# Gradle / Kotlin / IDE caches & build artifacts
+.gradle/
+.kotlin/
+.idea/
+*.iml
+build/
+compose-app/build/
+outputs/
+*.apk
+*.aab
+*.idsig
+
+# JVM crash / replay logs & temporary QA screenshots
+replay_pid*.log
+hs_err_pid*.log
+qa_*.png

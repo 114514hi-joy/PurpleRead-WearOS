@@ -1,0 +1,14 @@
+[
+  {
+    "key": "copy_manga",
+    "name": "拷贝漫画",
+    "fileName": "copy_manga.js",
+    "version": "1.4.2-h2.1"
+  },
+  {
+    "key": "manga_dex",
+    "name": "MangaDex",
+    "fileName": "manga_dex.js",
+    "version": "1.2.0-h2.1"
+  }
+]

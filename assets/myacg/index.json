@@ -1,0 +1,116 @@
+[
+ {
+  "id": 1652592780,
+  "name": "ESJ Zone",
+  "type": 4,
+  "file": "1652592780.js",
+  "baseUrl": "https://www.esjzone.one",
+  "headers": {},
+  "version": 3,
+  "author": "雨夏"
+ },
+ {
+  "id": 1670497985,
+  "name": "云中书库",
+  "type": 4,
+  "file": "1670497985.js",
+  "baseUrl": "http://www.yunxs.la",
+  "headers": {},
+  "version": 2,
+  "author": "雨夏"
+ },
+ {
+  "id": 1670508350,
+  "name": "平凡文学",
+  "type": 4,
+  "file": "1670508350.js",
+  "baseUrl": "http://www.pfwx.com",
+  "headers": {},
+  "version": 2,
+  "author": "雨夏"
+ },
+ {
+  "id": 1670510323,
+  "name": "碧曲书库",
+  "type": 4,
+  "file": "1670510323.js",
+  "baseUrl": "http://www.biqugewx.info",
+  "headers": {},
+  "version": 2,
+  "author": "雨夏"
+ },
+ {
+  "id": 1670054692,
+  "name": "米读小说",
+  "type": 4,
+  "file": "1670054692.js",
+  "baseUrl": "https://api.midukanshu.com",
+  "headers": {},
+  "version": 2,
+  "author": "雨夏,移植"
+ },
+ {
+  "id": 1714491433,
+  "name": "GoDa漫畫(包子漫画)",
+  "type": 2,
+  "file": "1714491433.js",
+  "baseUrl": "https://baozimh.org",
+  "headers": {},
+  "version": 3,
+  "author": "雨夏"
+ },
+ {
+  "id": 1779942490,
+  "name": "MyComic",
+  "type": 2,
+  "file": "1779942490.js",
+  "baseUrl": "https://mycomic.com",
+  "headers": {
+   "user-agent-system": "Windows NT 10.0; Win64; x64"
+  },
+  "version": 2,
+  "author": "雨夏"
+ },
+ {
+  "id": 1695557862,
+  "name": "动漫啦",
+  "type": 2,
+  "file": "1695557862.js",
+  "baseUrl": "https://www.dongman.la",
+  "headers": {
+   "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/86.0.4240.198 Safari/537.36"
+  },
+  "version": 3,
+  "author": "雨夏"
+ },
+ {
+  "id": 1654510468,
+  "name": "唐三中文网",
+  "type": 4,
+  "file": "1654510468.js",
+  "baseUrl": "http://www.xtangsanshu.info",
+  "headers": {},
+  "version": 5,
+  "author": "雨夏"
+ },
+ {
+  "id": 1656608055,
+  "name": "bswtan笔趣阁",
+  "type": 4,
+  "file": "1656608055.js",
+  "baseUrl": "http://www.xbiqukun.com",
+  "headers": {},
+  "version": 5,
+  "author": "雨夏"
+ },
+ {
+  "id": 1670500510,
+  "name": "黄易小说",
+  "type": 4,
+  "file": "1670500510.js",
+  "baseUrl": "http://www.huangyixiaoshuo.la",
+  "headers": {},
+  "version": 2,
+  "author": "雨夏"
+ }
+]

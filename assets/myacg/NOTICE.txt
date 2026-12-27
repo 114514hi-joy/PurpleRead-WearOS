@@ -1,0 +1,6 @@
+本目录脚本来自 MyACG 官方源仓库 https://github.com/ylk2534246654/MyACGSourceRepository（Apache License 2.0），
+版权归原作者所有（作者见 index.json 的 author 字段）。脚本保持原样，由 MyAcgEngine 兼容运行。
+App 内「导入 → MyACG 订阅源」会从该仓库的 jsDelivr / GitLab / GitHub 镜像下载其余源脚本，安装到应用私有目录。
+
+修改说明（Apache-2.0 §4(b)）：1654510468.js（唐三中文网）、1656608055.js（bswtan笔趣阁）、1670500510.js（黄易小说）
+仅把脚本内 baseUrl 改为源站当前跳转到的新域名（xtangsanshu.info / xbiqukun.com / huangyixiaoshuo.la），其余内容保持原样。
