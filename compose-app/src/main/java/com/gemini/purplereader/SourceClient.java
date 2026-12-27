@@ -68,12 +68,11 @@ public final class SourceClient {
         }
 
         if (src.isComic) {
-            // Try global search first (no hardcoded tab_type), then explicit comic tab types (8, 11, 2)
+            // Try explicit comic tab_type=8 first, then global search (strict comic tab matching), then tab_type=11
             String[] attempts = {
-                "search?query=" + URLEncoder.encode(query, "UTF-8") + "&offset=" + offset + "&count=10",
                 "search?query=" + URLEncoder.encode(query, "UTF-8") + "&tab_type=8&offset=" + offset + "&count=10",
-                "search?query=" + URLEncoder.encode(query, "UTF-8") + "&tab_type=11&offset=" + offset + "&count=10",
-                "search?query=" + URLEncoder.encode(query, "UTF-8") + "&tab_type=2&offset=" + offset + "&count=10"
+                "search?query=" + URLEncoder.encode(query, "UTF-8") + "&offset=" + offset + "&count=10",
+                "search?query=" + URLEncoder.encode(query, "UTF-8") + "&tab_type=11&offset=" + offset + "&count=10"
             };
             Exception lastErr = null;
             for (String path : attempts) {
@@ -95,16 +94,6 @@ public final class SourceClient {
                     lastErr = e;
                     android.util.Log.w("PurpleRead", "comic search failed: " + path + " -> " + e.getMessage());
                 }
-            }
-            // Last resort: accept any book results from global search so user sees what Fanqie returned
-            try {
-                JSONObject root = FqCore.get(ctx, "search?query=" + URLEncoder.encode(query, "UTF-8") + "&offset=" + offset + "&count=10");
-                JSONArray tabs = root.optJSONArray("search_tabs");
-                if (tabs != null) {
-                    parseSearchTabs(tabs, src, query, offset, res, false);
-                }
-            } catch (Exception e) {
-                if (lastErr == null) lastErr = e;
             }
             if (res.items.isEmpty() && lastErr != null) throw lastErr;
             return res;
@@ -131,7 +120,7 @@ public final class SourceClient {
             String title = tab.optString("title", "");
             if (strictTab) {
                 boolean match = src.isComic
-                    ? (title.contains("漫") || tt == 8 || tt == 11 || tt == 13 || tt == 2)
+                    ? (title.contains("漫") || tt == 8 || tt == 11 || tt == 13)
                     : (tt == 3);
                 if (!match) continue;
             }
@@ -189,9 +178,8 @@ public final class SourceClient {
         String srcId = isComic ? Models.SRC_FQ_MANGA : Models.SRC_FQ_NOVEL;
         String[] paths = isComic
             ? new String[]{
-                "recommend/homepage?tab_type=24&offset=" + offset,
-                "recommend/homepage?tab_type=5&offset=" + offset,
-                "recommend/homepage?tab_type=2&offset=" + offset
+                "recommend/homepage?tab_type=8&offset=" + offset,
+                "recommend/homepage?tab_type=24&offset=" + offset
               }
             : new String[]{
                 "recommend/homepage?tab_type=2&offset=" + offset,
@@ -216,16 +204,19 @@ public final class SourceClient {
                 android.util.Log.w("PurpleRead", "recommend failed: " + p + " -> " + e.getMessage());
             }
         }
-        // Fallback to real search if upstream homepage returns empty for this watch/network
+        // Fallback strictly within the matching media type (never mix novels into comics!)
         if (res.items.isEmpty()) {
             Models.SourceItem fallbackSrc = new Models.SourceItem(srcId, isComic ? "番茄漫画" : "番茄小说", "", isComic);
-            String fallbackKw = isComic ? "镇魂街" : "玄幻";
-            try {
-                return search(ctx, fallbackSrc, fallbackKw, offset);
-            } catch (Exception e) {
-                if (lastErr != null) throw lastErr;
-                throw e;
+            String[] kws = isComic ? new String[]{"漫画", "热血"} : new String[]{"玄幻"};
+            for (String kw : kws) {
+                try {
+                    Models.SearchResult sr = search(ctx, fallbackSrc, kw, offset);
+                    if (!sr.items.isEmpty()) return sr;
+                } catch (Exception e) {
+                    lastErr = e;
+                }
             }
+            if (lastErr != null) throw lastErr;
         }
         return res;
     }
@@ -238,6 +229,13 @@ public final class SourceClient {
             String id = o.optString("book_id", "");
             String name = clean(o.optString("book_name", ""));
             if (!name.isEmpty() && ID_PAT.matcher(id).matches() && seen.add(id)) {
+                if (isComic) {
+                    int bt = o.optInt("book_type", -1);
+                    String mt = o.optString("media_type", "");
+                    if (bt == 0 || "novel".equalsIgnoreCase(mt)) {
+                        return;
+                    }
+                }
                 String author = clean(o.optString("author", ""));
                 String cat = clean(o.optString("category", ""));
                 String score = o.optString("score", "");

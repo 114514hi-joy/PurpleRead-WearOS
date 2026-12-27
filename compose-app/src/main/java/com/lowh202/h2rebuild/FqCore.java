@@ -197,8 +197,12 @@ public final class FqCore {
         }
         String bodyText = string(r);
         JSONObject o = new JSONObject(bodyText);
-        if (o.optInt("code", -1) != 0) {
+        if (o.has("code") && o.optInt("code", -1) != 0) {
             Log.w("PurpleRead", "FqCore non-zero for " + path + " -> " + bodyText.substring(0, Math.min(240, bodyText.length())));
+            throw new IllegalStateException("提示：没有取得可用内容，请检查手表网络或稍后重试。");
+        }
+        if (!o.has("code") && o.has("error") && !o.has("images") && !o.has("data") && !o.has("search_tabs")) {
+            Log.w("PurpleRead", "FqCore error for " + path + " -> " + bodyText.substring(0, Math.min(240, bodyText.length())));
             throw new IllegalStateException("提示：没有取得可用内容，请检查手表网络或稍后重试。");
         }
         return o;

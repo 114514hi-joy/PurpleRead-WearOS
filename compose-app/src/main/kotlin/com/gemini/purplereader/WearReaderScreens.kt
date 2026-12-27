@@ -592,7 +592,10 @@ fun NovelReaderScreen(
 fun ComicReaderScreen(
     ctrl: ReaderController,
     onBack: () -> Unit,
+    onHome: () -> Unit,
+    onCatalog: () -> Unit,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
@@ -652,16 +655,19 @@ fun ComicReaderScreen(
             .fillMaxSize()
             .background(Color.Black)
             .onSizeChanged { boxSize = it }
-            .transformable(state = transformState)
+            .transformable(state = transformState, canPan = { scale > 1.05f })
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = {
-                    if (scale > 1.2f) {
-                        scale = 1f
-                        offset = Offset.Zero
-                    } else {
-                        scale = 2.2f
-                    }
-                })
+                detectTapGestures(
+                    onLongPress = { menuOpen = !menuOpen },
+                    onDoubleTap = {
+                        if (scale > 1.2f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.2f
+                        }
+                    },
+                )
             },
     ) {
         Column(
@@ -704,7 +710,7 @@ fun ComicReaderScreen(
             )
             Spacer(Modifier.height(if (ctrl.isRoundWatch) 36.dp else 16.dp))
         }
-        if (scale > 1.05f) {
+        if (scale > 1.05f && !menuOpen) {
             OutlinedButton(
                 onClick = {
                     scale = 1f
@@ -715,6 +721,84 @@ fun ComicReaderScreen(
                     .padding(top = if (ctrl.isRoundWatch) 30.dp else 24.dp),
                 label = { Text("重置 1.0x", fontSize = 11.sp) },
             )
+        }
+        AnimatedVisibility(
+            visible = menuOpen,
+            enter = fadeIn() + slideInVertically { it / 4 },
+            exit = fadeOut() + slideOutVertically { it / 4 },
+        ) {
+            val chTitle = ch?.title ?: "漫画阅读"
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.85f))
+                    .pointerInput(Unit) { detectTapGestures(onTap = { menuOpen = false }) }
+                    .padding(if (ctrl.isRoundWatch) 24.dp else 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "$chTitle · ${ctrl.chapterIdx + 1}/${ctrl.catalog.size}",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilledTonalButton(
+                            onClick = onBack,
+                            modifier = Modifier.weight(1f),
+                            label = { Text("返回", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                        )
+                        FilledTonalButton(
+                            onClick = onHome,
+                            modifier = Modifier.weight(1f),
+                            label = { Text("首页", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                menuOpen = false
+                                if (ctrl.chapterIdx > 0) ctrl.openChapter(ctrl.chapterIdx - 1) {}
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("上一话", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                        )
+                        Button(
+                            onClick = {
+                                menuOpen = false
+                                if (ctrl.chapterIdx + 1 < ctrl.catalog.size) ctrl.openChapter(ctrl.chapterIdx + 1) {}
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("下一话", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                menuOpen = false
+                                onCatalog()
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("目录", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                scale = 1f
+                                offset = Offset.Zero
+                                menuOpen = false
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("重置 1.0x", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                        )
+                    }
+                }
+            }
         }
     }
 }

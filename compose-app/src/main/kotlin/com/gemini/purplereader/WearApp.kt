@@ -212,6 +212,8 @@ fun PurpleReadWearApp(ctrl: ReaderController) {
                 ComicReaderScreen(
                     ctrl = ctrl,
                     onBack = { navController.popBackStack() },
+                    onHome = { navController.popBackStack("home", inclusive = false) },
+                    onCatalog = { navController.navigate("catalog") },
                 )
             }
             composable("audio") {

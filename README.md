@@ -2,7 +2,7 @@
 
 面向 **Wear OS / Android 设备（Android 7.1 – Android 15，API 25–35）** 打造的纯黑 AMOLED 小说、漫画与有声听书阅读器，采用官方 **Jetpack Compose for Wear OS（Material 3 Expressive）** 组件构建，R8 精简发布包约 **4.25 MB（`armeabi-v7a`）**。
 
-> 当前版本：**`v2.4.1-compose`（`versionCode = 9`）**  
+> 当前版本：**`v2.4.4-compose`（`versionCode = 12`）**  
 > 开源仓库：<https://github.com/114514hi-joy/PurpleRead-WearOS>  
 > 在线发布页：<https://114514hi-joy.github.io/#case-9>
 
