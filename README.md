@@ -1,8 +1,8 @@
 # 紫阅阅读（PurpleRead）
 
-面向 **Wear OS（Android 11+）** 打造的纯黑 AMOLED 小说、漫画与有声听书阅读器，采用官方 **Jetpack Compose for Wear OS（Material 3 Expressive）** 组件构建，R8 精简发布包约 **5.60 MB（`armeabi-v7a`）**。
+面向 **Wear OS / Android 设备（Android 7.1 – Android 15，API 25–35）** 打造的纯黑 AMOLED 小说、漫画与有声听书阅读器，采用官方 **Jetpack Compose for Wear OS（Material 3 Expressive）** 组件构建，R8 精简发布包约 **4.24 MB（`armeabi-v7a`）**。
 
-> 当前版本：**`v2.3.0-compose`（`versionCode = 6`）**  
+> 当前版本：**`v2.3.1-compose`（`versionCode = 7`）**  
 > 开源仓库：<https://github.com/114514hi-joy/PurpleRead-WearOS>  
 > 在线发布页：<https://114514hi-joy.github.io/#case-9>
 
@@ -63,7 +63,7 @@ purple-reader/
 
 ## 编译说明
 
-- **环境要求**：JDK 17、Android SDK (`compileSdk 35`, `minSdk 30`, `targetSdk 34`)、Gradle 8.9。
+- **环境要求**：JDK 17、Android SDK (`compileSdk 35`, `minSdk 25`, `targetSdk 35`)、Gradle 8.9。
 - **构建 Release APK**（低内存机器推荐单 Worker + SerialGC）：
 
 ```powershell

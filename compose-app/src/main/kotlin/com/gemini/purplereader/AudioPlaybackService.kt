@@ -102,16 +102,18 @@ class AudioPlaybackService : Service() {
     }
 
     private fun ensureChannel() {
-        val ch = NotificationChannel(
-            CHANNEL_ID,
-            "紫阅听书播放",
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            setSound(null, null)
-            enableVibration(false)
-            setShowBadge(false)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel(
+                CHANNEL_ID,
+                "紫阅听书播放",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
+            nm.createNotificationChannel(ch)
         }
-        nm.createNotificationChannel(ch)
     }
 
     fun applyState(
@@ -219,7 +221,13 @@ class AudioPlaybackService : Service() {
             .setMediaSession(session.sessionToken)
             .setShowActionsInCompactView(0, 1, 2)
 
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(lastTitle)
             .setContentText(lastBook)
@@ -315,7 +323,11 @@ class AudioPlaybackService : Service() {
                 putExtra(EXTRA_SPEED, speed)
             }
             try {
-                context.startForegroundService(i)
+                if (Build.VERSION.SDK_INT >= 26) {
+                    context.startForegroundService(i)
+                } else {
+                    context.startService(i)
+                }
             } catch (_: Throwable) {
                 try {
                     context.startService(i)
