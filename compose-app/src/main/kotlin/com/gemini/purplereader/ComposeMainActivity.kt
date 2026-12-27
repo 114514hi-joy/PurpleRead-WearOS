@@ -41,6 +41,8 @@ class ComposeMainActivity : ComponentActivity() {
         super.onDestroy()
         // Keep ReaderController alive while audio/TTS playback is active in foreground service.
         if (::controller.isInitialized &&
+            !controller.keepAlive &&
+            controller.dlProgress == null &&
             !controller.audioPlaying &&
             !controller.audioPaused &&
             !controller.ttsPlaying

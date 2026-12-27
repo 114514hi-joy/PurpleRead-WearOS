@@ -185,11 +185,18 @@ fun BookDetailScreen(
                         ) {
                             Box(
                                 Modifier
+                                    .weight(1f, fill = false)
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(Color(0xFF422C63))
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
-                                Text(ctrl.sourceName(bk.sourceId), fontSize = 9.5.sp, color = Color(0xFFEADFFF), maxLines = 1)
+                                Text(
+                                    ctrl.sourceName(bk.sourceId),
+                                    fontSize = 9.5.sp,
+                                    color = Color(0xFFEADFFF),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             Box(
                                 Modifier
@@ -314,14 +321,7 @@ fun CatalogScreen(
                 val ch = ctrl.catalog[i]
                 val current = i == ctrl.chapterIdx
                 val bk = ctrl.currentBook
-                val textCached = bk != null && ctrl.isItemDownloaded(bk, ch, isAudio = false)
-                val audioCached = bk != null && !bk.isComic && ctrl.isItemDownloaded(bk, ch, isAudio = true)
-                val badge = when {
-                    textCached && audioCached -> "已缓存 · 音频已下"
-                    audioCached -> "音频已下载"
-                    textCached -> "已缓存"
-                    else -> null
-                }
+                val badge = ctrl.chapterProgressBadge(bk, ch)
                 item {
                     if (current) {
                         Button(
@@ -404,7 +404,7 @@ fun NovelReaderScreen(
     LaunchedEffect(scrollState, bk?.id, ch?.id) {
         snapshotFlow { scrollState.isScrollInProgress }.collect { scrolling ->
             if (!scrolling && ctrl.chapterText.isNotBlank()) {
-                ctrl.saveChapterScroll(bk, ch, scrollState.value)
+                ctrl.saveChapterReadProgress(bk, ch, scrollState.value, scrollState.maxValue)
             }
         }
     }
@@ -412,7 +412,7 @@ fun NovelReaderScreen(
     DisposableEffect(bk?.id, ch?.id) {
         onDispose {
             if (ctrl.chapterText.isNotBlank()) {
-                ctrl.saveChapterScroll(bk, ch, scrollState.value)
+                ctrl.saveChapterReadProgress(bk, ch, scrollState.value, scrollState.maxValue)
             }
         }
     }
@@ -467,7 +467,12 @@ fun NovelReaderScreen(
                     label = { Text("上一章", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
                 )
                 Button(
-                    onClick = { if (ctrl.chapterIdx + 1 < ctrl.catalog.size) ctrl.openChapter(ctrl.chapterIdx + 1) {} },
+                    onClick = {
+                        if (ctrl.chapterIdx + 1 < ctrl.catalog.size) {
+                            ctrl.markChapterReadDone(bk, ch)
+                            ctrl.openChapter(ctrl.chapterIdx + 1) {}
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                     label = { Text("下一章", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
                 )
@@ -626,7 +631,7 @@ fun ComicReaderScreen(
                 userScrolled = true
                 pendingRestoreY = 0
             } else if (pendingRestoreY == 0) {
-                ctrl.saveChapterScroll(bk, ch, scrollState.value)
+                ctrl.saveChapterReadProgress(bk, ch, scrollState.value, scrollState.maxValue)
             }
         }
     }
@@ -645,7 +650,7 @@ fun ComicReaderScreen(
     DisposableEffect(bk?.id, ch?.id) {
         onDispose {
             if (pendingRestoreY == 0) {
-                ctrl.saveChapterScroll(bk, ch, scrollState.value)
+                ctrl.saveChapterReadProgress(bk, ch, scrollState.value, scrollState.maxValue)
             }
         }
     }
@@ -698,7 +703,12 @@ fun ComicReaderScreen(
                     label = { Text("上一话", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
                 )
                 Button(
-                    onClick = { if (ctrl.chapterIdx + 1 < ctrl.catalog.size) ctrl.openChapter(ctrl.chapterIdx + 1) {} },
+                    onClick = {
+                        if (ctrl.chapterIdx + 1 < ctrl.catalog.size) {
+                            ctrl.markChapterReadDone(bk, ch)
+                            ctrl.openChapter(ctrl.chapterIdx + 1) {}
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                     label = { Text("下一话", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
                 )
@@ -772,7 +782,10 @@ fun ComicReaderScreen(
                         Button(
                             onClick = {
                                 menuOpen = false
-                                if (ctrl.chapterIdx + 1 < ctrl.catalog.size) ctrl.openChapter(ctrl.chapterIdx + 1) {}
+                                if (ctrl.chapterIdx + 1 < ctrl.catalog.size) {
+                                    ctrl.markChapterReadDone(bk, ch)
+                                    ctrl.openChapter(ctrl.chapterIdx + 1) {}
+                                }
                             },
                             modifier = Modifier.weight(1f),
                             label = { Text("下一话", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },

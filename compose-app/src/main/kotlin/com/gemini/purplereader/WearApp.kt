@@ -224,6 +224,7 @@ fun PurpleReadWearApp(ctrl: ReaderController) {
                         navController.navigate("tones")
                     },
                     onPickChapters = { navController.navigate("picker/true") },
+                    onCatalog = { navController.navigate("catalog") },
                     onDownloads = { navController.navigate("downloads") },
                 )
             }
@@ -251,7 +252,12 @@ fun PurpleReadWearApp(ctrl: ReaderController) {
                 )
             }
             composable("downloads") {
-                DownloadManagerScreen(ctrl = ctrl)
+                DownloadManagerScreen(
+                    ctrl = ctrl,
+                    onOpenBook = { book ->
+                        ctrl.openBook(book) { navController.navigate("detail") }
+                    },
+                )
             }
             composable("settings") {
                 SettingsScreen(

@@ -3,6 +3,8 @@ package com.gemini.purplereader
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -40,6 +42,7 @@ fun AudioPlayerScreen(
     ctrl: ReaderController,
     onPickTones: () -> Unit,
     onPickChapters: () -> Unit,
+    onCatalog: () -> Unit,
     onDownloads: () -> Unit,
 ) {
     val bk = ctrl.currentBook
@@ -120,13 +123,7 @@ fun AudioPlayerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     FilledTonalIconButton(
-                        onClick = {
-                            if (ctrl.chapterIdx > 0) {
-                                ctrl.chapterIdx--
-                                if (isFq) ctrl.playOfficialAudio(downloadOnly = false)
-                                else ctrl.openChapter(ctrl.chapterIdx, autoTts = true) {}
-                            }
-                        },
+                        onClick = { ctrl.playPrevChapterAudio() },
                         modifier = Modifier.size(42.dp),
                     ) {
                         Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一章", modifier = Modifier.size(22.dp))
@@ -162,13 +159,7 @@ fun AudioPlayerScreen(
                     }
 
                     FilledTonalIconButton(
-                        onClick = {
-                            if (ctrl.chapterIdx + 1 < ctrl.catalog.size) {
-                                ctrl.chapterIdx++
-                                if (isFq) ctrl.playOfficialAudio(downloadOnly = false)
-                                else ctrl.openChapter(ctrl.chapterIdx, autoTts = true) {}
-                            }
-                        },
+                        onClick = { ctrl.playNextChapterAudio() },
                         modifier = Modifier.size(42.dp),
                     ) {
                         Icon(Icons.Rounded.SkipNext, contentDescription = "下一章", modifier = Modifier.size(22.dp))
@@ -270,6 +261,14 @@ fun AudioPlayerScreen(
                         label = { Text("自选章节下载音频") },
                     )
                 }
+            }
+            item {
+                FilledTonalButton(
+                    onClick = onCatalog,
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = { Icon(Icons.Rounded.FormatListBulleted, null) },
+                    label = { Text("章节目录（查看已听/进度）", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
             }
 
             item {
@@ -448,7 +447,9 @@ fun ChapterDownloadPickerScreen(
     val pageSize = 25
     val totalPages = ((ctrl.catalog.size + pageSize - 1) / pageSize).coerceAtLeast(1)
     val safePage = ctrl.dlPickerPage.coerceIn(0, totalPages - 1)
-    val selectedCount = ctrl.dlSelected.values.count { it }
+    val selectedCount = ctrl.dlSelected.entries.count { (idx, sel) ->
+        sel && idx in ctrl.catalog.indices && !ctrl.isItemDownloaded(bk, ctrl.catalog[idx], isAudio)
+    }
     val listState = rememberTransformingLazyColumnState()
 
     val dlProg = ctrl.dlProgress
@@ -485,6 +486,15 @@ fun ChapterDownloadPickerScreen(
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                 )
+                if (ctrl.dlSpeedText.isNotBlank()) {
+                    Text(
+                        ctrl.dlSpeedText,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.9f)
@@ -546,7 +556,11 @@ fun ChapterDownloadPickerScreen(
                         onClick = {
                             val from = safePage * pageSize
                             val to = (from + pageSize).coerceAtMost(ctrl.catalog.size)
-                            for (i in from until to) ctrl.dlSelected[i] = true
+                            for (i in from until to) {
+                                if (!ctrl.isItemDownloaded(bk, ctrl.catalog[i], isAudio)) {
+                                    ctrl.dlSelected[i] = true
+                                }
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         label = { Text("选本页", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
@@ -612,13 +626,13 @@ fun ChapterDownloadPickerScreen(
             val to = (from + pageSize).coerceAtMost(ctrl.catalog.size)
             for (i in from until to) {
                 val ch = ctrl.catalog[i]
-                val checked = ctrl.dlSelected[i] == true
                 val done = ctrl.isItemDownloaded(bk, ch, isAudio)
+                val checked = ctrl.dlSelected[i] == true
                 item {
-                    CheckboxButton(
-                        checked = checked,
-                        onCheckedChange = { ctrl.dlSelected[i] = it },
-                        modifier = Modifier
+                    val itemModifier = if (done) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
                             .fillMaxWidth()
                             .combinedClickable(
                                 onClick = { ctrl.dlSelected[i] = !checked },
@@ -630,14 +644,24 @@ fun ChapterDownloadPickerScreen(
                                     } else {
                                         val a = minOf(ctrl.dlRangeStart, i)
                                         val b = maxOf(ctrl.dlRangeStart, i)
-                                        for (k in a..b) ctrl.dlSelected[k] = true
+                                        for (k in a..b) {
+                                            if (!ctrl.isItemDownloaded(bk, ctrl.catalog[k], isAudio)) {
+                                                ctrl.dlSelected[k] = true
+                                            }
+                                        }
                                         ctrl.dlRangeStart = -1
-                                        ctrl.toast("已连选 ${a + 1}～${b + 1} $unit")
+                                        ctrl.toast("已连选 ${a + 1}～${b + 1} $unit（跳过已下）")
                                     }
                                 },
-                            ),
+                            )
+                    }
+                    CheckboxButton(
+                        checked = done || checked,
+                        enabled = !done,
+                        onCheckedChange = { if (!done) ctrl.dlSelected[i] = it },
+                        modifier = itemModifier,
                         label = { Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text(if (done) "已下载" else "未下载") },
+                        secondaryLabel = { Text(if (done) "已下载（跳过重下）" else "未下载") },
                     )
                 }
             }
@@ -782,14 +806,47 @@ fun RangeInputScreen(
     }
 }
 
+private fun fmtBytes(bytes: Long): String {
+    return when {
+        bytes >= 1024L * 1024L -> "%.1f MB".format(bytes / (1024f * 1024f))
+        bytes >= 1024L -> "${bytes / 1024L} KB"
+        else -> "$bytes B"
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DownloadManagerScreen(ctrl: ReaderController) {
+fun DownloadManagerScreen(
+    ctrl: ReaderController,
+    onOpenBook: (Models.BookItem) -> Unit,
+) {
     var refresh by remember { mutableIntStateOf(0) }
     val audioFiles = remember(refresh) { ctrl.store.listAllDownloadedAudio() }
     val caches = remember(refresh) { ctrl.store.listAllCaches() }
+    val novelCaches = remember(caches) { caches.filter { !it.isComic } }
+    val comicCaches = remember(caches) { caches.filter { it.isComic } }
+    val audioGroups = remember(audioFiles) {
+        audioFiles
+            .groupBy { it.parentFile?.name ?: "" }
+            .entries
+            .map { it.key to it.value.sortedByDescending { f -> f.lastModified() } }
+            .sortedByDescending { (_, list) -> list.maxOfOrNull { it.lastModified() } ?: 0L }
+    }
+    var activeTab by remember {
+        mutableIntStateOf(
+            when {
+                novelCaches.isNotEmpty() -> 0
+                comicCaches.isNotEmpty() -> 1
+                audioGroups.isNotEmpty() -> 2
+                else -> 0
+            }
+        )
+    }
+    val expandedAudio = remember { mutableStateMapOf<String, Boolean>() }
+    var pendingDelete by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
     val listState = rememberTransformingLazyColumnState()
 
+    Box(modifier = Modifier.fillMaxSize()) {
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(
             state = listState,
@@ -808,58 +865,408 @@ fun DownloadManagerScreen(ctrl: ReaderController) {
                     )
                 }
             }
-            item { ListSubHeader { Text("离线音频 · ${audioFiles.size} 个") } }
-            if (audioFiles.isEmpty()) {
-                item { Text("暂无离线音频", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
-            }
-            audioFiles.forEach { f ->
-                val (chTitle, bkTitle, toneName) = ctrl.audioDisplayMeta(f)
-                val metaParts = buildList {
-                    if (toneName.isNotBlank()) add(toneName)
-                    add("${f.length() / 1024} KB")
-                    add(bkTitle)
-                }.joinToString(" · ")
-                item {
-                    FilledTonalButton(
-                        onClick = {
-                            ctrl.speech.stop()
-                            ctrl.audio.playSource(f.absolutePath, true)
-                            ctrl.toast("正在播放 $chTitle")
-                        },
-                        onLongClick = {
-                            f.delete()
-                            refresh++
-                            ctrl.toast("已删除音频：$chTitle")
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = { Icon(Icons.Rounded.PlayArrow, null) },
-                        label = { Text(chTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text(metaParts, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    )
+            item {
+                val tabs = listOf(
+                    "小说" to novelCaches.size,
+                    "漫画" to comicCaches.size,
+                    "音频" to audioGroups.size,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    tabs.forEachIndexed { idx, (label, count) ->
+                        val active = activeTab == idx
+                        val txt = if (count > 0) "$label$count" else label
+                        if (active) {
+                            Button(
+                                onClick = { activeTab = idx },
+                                modifier = Modifier.weight(1f),
+                                label = {
+                                    Text(
+                                        txt,
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                },
+                            )
+                        } else {
+                            FilledTonalButton(
+                                onClick = { activeTab = idx },
+                                modifier = Modifier.weight(1f),
+                                label = {
+                                    Text(
+                                        txt,
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                },
+                            )
+                        }
+                    }
                 }
             }
-            item { ListSubHeader { Text("离线章节缓存 · ${caches.size} 本") } }
-            if (caches.isEmpty()) {
-                item { Text("暂无章节缓存", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+
+            when (activeTab) {
+                0 -> {
+                    if (novelCaches.isEmpty()) {
+                        item {
+                            Text(
+                                "暂无已下载小说",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                            )
+                        }
+                    } else {
+                        item {
+                            Text(
+                                "点封面/书名进详情 · 长按删除缓存",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        novelCaches.forEach { cs ->
+                            val book = ctrl.resolveCachedBook(cs.key, isComic = false)
+                            item(key = "n_${cs.key}") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Color(0xFF1D1628))
+                                        .border(1.dp, Color(0x28DFCCFF), RoundedCornerShape(18.dp))
+                                        .combinedClickable(
+                                            onClick = { onOpenBook(book) },
+                                            onLongClick = {
+                                                pendingDelete = Triple(
+                                                    "确认删除缓存？",
+                                                    "《${book.title}》${cs.count} 章 · ${fmtBytes(cs.bytes)}"
+                                                ) {
+                                                    ctrl.store.deleteRecursive(cs.dir)
+                                                    refresh++
+                                                    ctrl.toast("已删除缓存：${book.title}")
+                                                }
+                                            },
+                                        )
+                                        .padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CoverAvatar(
+                                        book.title,
+                                        ctrl.coverBitmaps[book.coverUrl],
+                                        Modifier
+                                            .size(42.dp, 54.dp)
+                                            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp))
+                                            .clickable { onOpenBook(book) },
+                                    )
+                                    Spacer(Modifier.width(9.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            book.title,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "${cs.count} 章 · ${fmtBytes(cs.bytes)}",
+                                            color = Color(0xFFCBB2FF),
+                                            fontSize = 10.5.sp,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Rounded.ChevronRight,
+                                        contentDescription = "详情",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                1 -> {
+                    if (comicCaches.isEmpty()) {
+                        item {
+                            Text(
+                                "暂无已下载漫画",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                            )
+                        }
+                    } else {
+                        item {
+                            Text(
+                                "点封面/书名进详情 · 长按删除缓存",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        comicCaches.forEach { cs ->
+                            val book = ctrl.resolveCachedBook(cs.key, isComic = true)
+                            item(key = "c_${cs.key}") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Color(0xFF231521))
+                                        .border(1.dp, Color(0x28FFB2C8), RoundedCornerShape(18.dp))
+                                        .combinedClickable(
+                                            onClick = { onOpenBook(book) },
+                                            onLongClick = {
+                                                pendingDelete = Triple(
+                                                    "确认删除缓存？",
+                                                    "《${book.title}》${cs.count} 话 · ${fmtBytes(cs.bytes)}"
+                                                ) {
+                                                    ctrl.store.deleteRecursive(cs.dir)
+                                                    refresh++
+                                                    ctrl.toast("已删除缓存：${book.title}")
+                                                }
+                                            },
+                                        )
+                                        .padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CoverAvatar(
+                                        book.title,
+                                        ctrl.coverBitmaps[book.coverUrl],
+                                        Modifier
+                                            .size(42.dp, 54.dp)
+                                            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp))
+                                            .clickable { onOpenBook(book) },
+                                    )
+                                    Spacer(Modifier.width(9.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            book.title,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "${cs.count} 话 · ${fmtBytes(cs.bytes)}",
+                                            color = Color(0xFFFFB2C8),
+                                            fontSize = 10.5.sp,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Rounded.ChevronRight,
+                                        contentDescription = "详情",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    if (audioGroups.isEmpty()) {
+                        item {
+                            Text(
+                                "暂无离线音频",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                            )
+                        }
+                    } else {
+                        item {
+                            Text(
+                                "点封面进详情 · 点右侧展开 · 长按音频删除",
+                                fontSize = 9.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        audioGroups.forEach { (bookId, files) ->
+                            val book = ctrl.resolveAudioBook(bookId)
+                            val totalBytes = files.sumOf { it.length() }
+                            val isExpanded = expandedAudio[bookId] ?: (audioGroups.size <= 2)
+                            item(key = "ah_$bookId") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Color(0xFF1A1E2B))
+                                        .border(1.dp, Color(0x289CE2FF), RoundedCornerShape(18.dp))
+                                        .padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CoverAvatar(
+                                        book.title,
+                                        ctrl.coverBitmaps[book.coverUrl],
+                                        Modifier
+                                            .size(42.dp, 54.dp)
+                                            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp))
+                                            .clickable { onOpenBook(book) },
+                                    )
+                                    Spacer(Modifier.width(9.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { expandedAudio[bookId] = !isExpanded },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                book.title,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.5.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                "已下 ${files.size} 个 · ${fmtBytes(totalBytes)}",
+                                                color = Color(0xFF9CE2FF),
+                                                fontSize = 10.5.sp,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        Icon(
+                                            if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                            contentDescription = if (isExpanded) "收起" else "展开",
+                                            tint = Color(0xFF9CE2FF),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (isExpanded) {
+                                files.forEach { f ->
+                                    val (chTitle, _, toneName) = ctrl.audioDisplayMeta(f)
+                                    val sub = buildList {
+                                        if (toneName.isNotBlank()) add(toneName)
+                                        add(fmtBytes(f.length()))
+                                    }.joinToString(" · ")
+                                    item(key = "af_${f.absolutePath}") {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                ctrl.speech.stop()
+                                                ctrl.audio.playSource(f.absolutePath, true)
+                                                ctrl.toast("正在播放 $chTitle")
+                                            },
+                                            onLongClick = {
+                                                pendingDelete = Triple(
+                                                    "确认删除音频？",
+                                                    "$chTitle · ${fmtBytes(f.length())}"
+                                                ) {
+                                                    f.delete()
+                                                    refresh++
+                                                    ctrl.toast("已删除音频：$chTitle")
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp),
+                                            icon = { Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp)) },
+                                            label = { Text(chTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            secondaryLabel = { Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            caches.forEach { cs ->
-                val title = ctrl.store.cacheDisplayTitle(cs.key)
-                item {
-                    FilledTonalButton(
-                        onClick = { ctrl.toast("长按可删除《$title》缓存") },
-                        onLongClick = {
-                            ctrl.store.deleteRecursive(cs.dir)
-                            refresh++
-                            ctrl.toast("已删除缓存：$title")
+        }
+    }
+
+    val pending = pendingDelete
+    if (pending != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.9f))
+                .clickable(enabled = true) {}
+                .padding(if (ctrl.isRoundWatch) 24.dp else 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, Color(0x30DFCCFF), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 14.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(26.dp),
+                )
+                Text(
+                    pending.first,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.5.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    pending.second,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { pendingDelete = null },
+                        modifier = Modifier.weight(1f),
+                        label = {
+                            Text(
+                                "取消",
+                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = { Icon(Icons.Rounded.DeleteOutline, null) },
-                        label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text("${if (cs.isComic) "漫画" else "小说"} · ${cs.count} 项 · ${cs.bytes / 1024} KB · 长按删") },
+                    )
+                    Button(
+                        onClick = {
+                            pendingDelete = null
+                            pending.third()
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = {
+                            Text(
+                                "删除",
+                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
                     )
                 }
             }
         }
+    }
     }
 }
 
@@ -1076,6 +1483,15 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("正文轻点翻页", maxLines = 1) },
                     secondaryLabel = { Text("点下半屏下翻，点上半屏上翻", maxLines = 1) },
+                )
+            }
+            item {
+                SwitchButton(
+                    checked = ctrl.keepAlive,
+                    onCheckedChange = { ctrl.toggleKeepAlive(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("后台保活", maxLines = 1) },
+                    secondaryLabel = { Text(if (ctrl.keepAlive) "已开启 · 常驻前台防杀后台" else "关闭中 · 省电，仅听书时保活", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
             item {

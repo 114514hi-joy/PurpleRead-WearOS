@@ -47,6 +47,7 @@ class ReaderController(private val appContext: Context) {
     val detectedRoundWatch: Boolean = appContext.resources.configuration.isScreenRound
     var isRoundWatch by mutableStateOf(prefs.getBoolean("watch_round", detectedRoundWatch))
     var tapToTurn by mutableStateOf(prefs.getBoolean("tap_to_turn", true))
+    var keepAlive by mutableStateOf(prefs.getBoolean("keep_alive", false))
 
     // Current book / reader state
     var currentBook by mutableStateOf<Models.BookItem?>(null)
@@ -100,6 +101,8 @@ class ReaderController(private val appContext: Context) {
     private var lastServicePlaying = false
     private var lastServicePaused = false
     private var lastServiceTitle = ""
+    private var lastServiceKeepAlive = false
+    private var lastServiceKeepAliveSub = ""
     private val sleepTicker = object : Runnable {
         override fun run() {
             if (sleepMode <= 0) return
@@ -125,8 +128,41 @@ class ReaderController(private val appContext: Context) {
     var dlDoneCount by mutableIntStateOf(0)
     var dlTotalCount by mutableIntStateOf(0)
     var dlPercent by mutableFloatStateOf(0f)
+    var dlSpeedText by mutableStateOf("")
     var singleAudioDownloading by mutableStateOf(false)
-    private var dlCancelFlag = false
+    @Volatile private var dlCancelFlag = false
+    private var dlActivePool: java.util.concurrent.ExecutorService? = null
+    private val dlBytesTotal = java.util.concurrent.atomic.AtomicLong(0L)
+    private var dlLastSpeedTimeMs = 0L
+    private var dlLastSpeedBytes = 0L
+
+    private fun fmtTransferSpeed(bytesPerSec: Double): String {
+        return when {
+            bytesPerSec >= 1024.0 * 1024.0 -> "%.2f MB/s".format(bytesPerSec / (1024.0 * 1024.0))
+            bytesPerSec >= 1024.0 -> "%.0f KB/s".format(bytesPerSec / 1024.0)
+            else -> "%.0f B/s".format(bytesPerSec.coerceAtLeast(0.0))
+        }
+    }
+
+    private val dlSpeedTicker = object : Runnable {
+        override fun run() {
+            if (dlProgress == null) {
+                dlSpeedText = ""
+                return
+            }
+            val now = System.currentTimeMillis()
+            val curBytes = dlBytesTotal.get()
+            val dtMs = (now - dlLastSpeedTimeMs).coerceAtLeast(1L)
+            val dBytes = (curBytes - dlLastSpeedBytes).coerceAtLeast(0L)
+            if (curBytes > 0L && dlLastSpeedTimeMs > 0L) {
+                val bps = dBytes * 1000.0 / dtMs.toDouble()
+                dlSpeedText = if (dBytes > 0L) fmtTransferSpeed(bps) else dlSpeedText
+            }
+            dlLastSpeedTimeMs = now
+            dlLastSpeedBytes = curBytes
+            main.postDelayed(this, 700L)
+        }
+    }
 
     // App update state
     var updateUrl by mutableStateOf(prefs.getString("update_url", AppUpdater.DEFAULT_MANIFEST_URL) ?: AppUpdater.DEFAULT_MANIFEST_URL)
@@ -136,6 +172,15 @@ class ReaderController(private val appContext: Context) {
     var updateDownloadPct by mutableFloatStateOf(0f)
     var updateStatus by mutableStateOf("点击检查线上最新版本")
     var availableUpdate by mutableStateOf<UpdateInfo?>(null)
+
+    private var pendingSeekMs = 0
+    private var lastAudioProgSaveMs = 0L
+    private var resumeToastPending = false
+
+    private fun fmtShortMs(ms: Int): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return "%d:%02d".format(s / 60, s % 60)
+    }
 
     val audio: AudioEngine = AudioEngine(appContext, object : AudioEngine.Listener {
         override fun onAudioState(playing: Boolean, status: String, posMs: Int, durMs: Int) {
@@ -149,6 +194,17 @@ class ReaderController(private val appContext: Context) {
                     val target = pendingSeekMs
                     pendingSeekMs = 0
                     audio.seekTo(target)
+                    if (resumeToastPending) {
+                        resumeToastPending = false
+                        toast("已续播至 ${fmtShortMs(target)}")
+                    }
+                }
+                if (durMs > 0 && posMs > 0 && pendingSeekMs == 0) {
+                    val now = System.currentTimeMillis()
+                    if (!playing || now - lastAudioProgSaveMs >= 3000L) {
+                        lastAudioProgSaveMs = now
+                        saveAudioProgress(currentBook, catalog.getOrNull(chapterIdx), posMs, durMs)
+                    }
                 }
                 syncAudioService(force = false)
             }
@@ -156,6 +212,11 @@ class ReaderController(private val appContext: Context) {
 
         override fun onTrackEnded() {
             main.post {
+                val bk = currentBook
+                val endedCh = catalog.getOrNull(chapterIdx)
+                if (bk != null && endedCh != null) {
+                    saveAudioProgress(bk, endedCh, audioDurMs, audioDurMs, completed = true)
+                }
                 if (sleepMode == -1) {
                     sleepMode = 0
                     sleepRemainingSec = 0
@@ -163,10 +224,9 @@ class ReaderController(private val appContext: Context) {
                     syncAudioService(force = true)
                     return@post
                 }
-                val bk = currentBook ?: return@post
-                if (!bk.isComic && chapterIdx + 1 < catalog.size) {
+                if (bk != null && !bk.isComic && chapterIdx + 1 < catalog.size) {
                     chapterIdx++
-                    saveProgress(bk, chapterIdx, catalog[chapterIdx].title)
+                    saveProgress(bk, chapterIdx, catalog[chapterIdx].title, isAudio = true)
                     playOfficialAudio(downloadOnly = false)
                 } else {
                     syncAudioService(force = true)
@@ -213,6 +273,16 @@ class ReaderController(private val appContext: Context) {
         if (onboarded && autoCheckUpdate && updateUrl.isNotBlank() && isOnline()) {
             checkForUpdate(silent = true)
         }
+        if (keepAlive) {
+            syncAudioService(force = true)
+        }
+    }
+
+    fun toggleKeepAlive(enabled: Boolean) {
+        keepAlive = enabled
+        prefs.edit().putBoolean("keep_alive", enabled).apply()
+        syncAudioService(force = true)
+        toast(if (enabled) "已开启后台保活" else "已关闭后台保活")
     }
 
     fun saveUpdateUrl(url: String) {
@@ -589,6 +659,118 @@ class ReaderController(private val appContext: Context) {
         } catch (_: Throwable) {}
     }
 
+    // ---------- Per-Chapter Read & Audio Progress Maps (LRU 200) ----------
+
+    private fun readProgObj(): JSONObject = try {
+        JSONObject(prefs.getString("chapter_read_prog_map", "{}") ?: "{}")
+    } catch (_: Throwable) {
+        JSONObject()
+    }
+
+    private fun writeLruJson(prefKey: String, obj: JSONObject, maxEntries: Int = 200) {
+        val keys = mutableListOf<String>()
+        val it = obj.keys()
+        while (it.hasNext()) keys.add(it.next())
+        if (keys.size > maxEntries) {
+            for (i in 0 until (keys.size - maxEntries)) {
+                obj.remove(keys[i])
+            }
+        }
+        prefs.edit().putString(prefKey, obj.toString()).apply()
+    }
+
+    fun getChapterReadPct(book: Models.BookItem?, chapter: Models.ChapterItem?): Int {
+        val key = scrollKey(book, chapter) ?: return 0
+        return readProgObj().optInt(key, 0).coerceIn(0, 100)
+    }
+
+    fun saveChapterReadProgress(book: Models.BookItem?, chapter: Models.ChapterItem?, scrollY: Int, maxScroll: Int) {
+        saveChapterScroll(book, chapter, scrollY)
+        val key = scrollKey(book, chapter) ?: return
+        if (maxScroll <= 0 || scrollY <= 0) return
+        val rawPct = ((scrollY.toFloat() / maxScroll.toFloat()) * 100f).toInt().coerceIn(0, 100)
+        val nextPct = if (rawPct >= 90) 100 else rawPct
+        try {
+            val obj = readProgObj()
+            val prev = obj.optInt(key, 0)
+            if (prev >= 100) return
+            if (prev == nextPct) return
+            if (nextPct <= 0) return
+            obj.remove(key)
+            obj.put(key, nextPct)
+            writeLruJson("chapter_read_prog_map", obj)
+        } catch (_: Throwable) {}
+    }
+
+    fun markChapterReadDone(book: Models.BookItem?, chapter: Models.ChapterItem?) {
+        val key = scrollKey(book, chapter) ?: return
+        try {
+            val obj = readProgObj()
+            if (obj.optInt(key, 0) == 100) return
+            obj.remove(key)
+            obj.put(key, 100)
+            writeLruJson("chapter_read_prog_map", obj)
+        } catch (_: Throwable) {}
+    }
+
+    private fun audioProgObj(): JSONObject = try {
+        JSONObject(prefs.getString("chapter_audio_prog_map", "{}") ?: "{}")
+    } catch (_: Throwable) {
+        JSONObject()
+    }
+
+    fun getAudioProgress(book: Models.BookItem?, chapter: Models.ChapterItem?): Triple<Int, Int, Boolean> {
+        val key = scrollKey(book, chapter) ?: return Triple(0, 0, false)
+        val o = audioProgObj().optJSONObject(key) ?: return Triple(0, 0, false)
+        return Triple(o.optInt("pos", 0).coerceAtLeast(0), o.optInt("dur", 0).coerceAtLeast(0), o.optBoolean("done", false))
+    }
+
+    fun saveAudioProgress(
+        book: Models.BookItem?,
+        chapter: Models.ChapterItem?,
+        posMs: Int,
+        durMs: Int,
+        completed: Boolean = false,
+    ) {
+        val key = scrollKey(book, chapter) ?: return
+        try {
+            val obj = audioProgObj()
+            val prev = obj.optJSONObject(key)
+            val prevDone = prev?.optBoolean("done", false) == true
+            val safeDur = durMs.coerceAtLeast(prev?.optInt("dur", 0) ?: 0)
+            val doneNow = prevDone || completed || (safeDur > 10_000 && posMs >= safeDur * 0.95f)
+            val nextPos = if (completed) 0 else posMs.coerceAtLeast(0)
+            val entry = JSONObject()
+                .put("pos", nextPos)
+                .put("dur", safeDur)
+                .put("done", doneNow)
+            obj.remove(key)
+            obj.put(key, entry)
+            writeLruJson("chapter_audio_prog_map", obj)
+        } catch (_: Throwable) {}
+    }
+
+    fun chapterProgressBadge(book: Models.BookItem?, chapter: Models.ChapterItem?): String? {
+        if (book == null || chapter == null) return null
+        val parts = mutableListOf<String>()
+        val readPct = getChapterReadPct(book, chapter)
+        if (readPct >= 100) parts.add("已看")
+        else if (readPct > 0) parts.add("看到 $readPct%")
+
+        if (!book.isComic) {
+            val (posMs, _, done) = getAudioProgress(book, chapter)
+            if (done) parts.add("已听")
+            else if (posMs > 3000) parts.add("听到 ${fmtShortMs(posMs)}")
+        }
+
+        val textCached = isItemDownloaded(book, chapter, isAudio = false)
+        val audioCached = !book.isComic && isItemDownloaded(book, chapter, isAudio = true)
+        if (textCached) parts.add("已缓存")
+        if (audioCached) parts.add("音频已下")
+
+        return if (parts.isEmpty()) null else parts.joinToString(" · ")
+    }
+
     // ---------- Sleep Timer & MediaSession Sync ----------
 
     fun setSleepTimer(mode: Int) {
@@ -624,15 +806,20 @@ class ReaderController(private val appContext: Context) {
         val isPaused = !isPlaying && audioPaused
         val title = catalog.getOrNull(chapterIdx)?.title ?: "紫阅听书"
         val bookTitle = currentBook?.title ?: "紫阅阅读"
+        val kaSub = if (dlProgress != null) "后台下载中：$dlDoneCount/$dlTotalCount" else "点击返回阅读 · 可在设置中关闭"
         val now = System.currentTimeMillis()
         val stateChanged = isPlaying != lastServicePlaying ||
             isPaused != lastServicePaused ||
-            title != lastServiceTitle
+            title != lastServiceTitle ||
+            keepAlive != lastServiceKeepAlive ||
+            kaSub != lastServiceKeepAliveSub
         if (!force && !stateChanged && now - lastServiceSyncMs < 2500L) return
         lastServiceSyncMs = now
         lastServicePlaying = isPlaying
         lastServicePaused = isPaused
         lastServiceTitle = title
+        lastServiceKeepAlive = keepAlive
+        lastServiceKeepAliveSub = kaSub
         AudioPlaybackService.sync(
             context = appContext,
             playing = isPlaying,
@@ -642,12 +829,17 @@ class ReaderController(private val appContext: Context) {
             posMs = audioPosMs,
             durMs = audioDurMs,
             speed = audioSpeed,
+            keepAlive = keepAlive,
+            keepAliveSub = kaSub,
         )
     }
 
     fun playNextChapterAudio() {
         val bk = currentBook ?: return
         if (bk.isComic || chapterIdx + 1 >= catalog.size) return
+        if (audioDurMs > 0 && audioPosMs > 1000) {
+            saveAudioProgress(bk, catalog.getOrNull(chapterIdx), audioPosMs, audioDurMs)
+        }
         chapterIdx++
         saveProgress(bk, chapterIdx, catalog[chapterIdx].title, isAudio = true)
         val isFq = bk.sourceId == Models.SRC_FQ_NOVEL || bk.sourceId == Models.SRC_FQ_MANGA
@@ -658,6 +850,9 @@ class ReaderController(private val appContext: Context) {
     fun playPrevChapterAudio() {
         val bk = currentBook ?: return
         if (bk.isComic || chapterIdx <= 0) return
+        if (audioDurMs > 0 && audioPosMs > 1000) {
+            saveAudioProgress(bk, catalog.getOrNull(chapterIdx), audioPosMs, audioDurMs)
+        }
         chapterIdx--
         saveProgress(bk, chapterIdx, catalog[chapterIdx].title, isAudio = true)
         val isFq = bk.sourceId == Models.SRC_FQ_NOVEL || bk.sourceId == Models.SRC_FQ_MANGA
@@ -666,6 +861,9 @@ class ReaderController(private val appContext: Context) {
     }
 
     fun stopAllAudio() {
+        if (audioDurMs > 0 && audioPosMs > 1000) {
+            saveAudioProgress(currentBook, catalog.getOrNull(chapterIdx), audioPosMs, audioDurMs)
+        }
         main.removeCallbacks(sleepTicker)
         sleepMode = 0
         sleepRemainingSec = 0
@@ -808,6 +1006,7 @@ class ReaderController(private val appContext: Context) {
         } else book
         currentBook = initialBook
         store.saveBookTitleForCache(book.sourceId, book.id, book.title)
+        store.saveBookMetaForCache(initialBook)
         loadingMessage = "正在读取《${book.title}》目录…"
         errorMessage = null
         if (initialCover.isNotBlank()) {
@@ -819,6 +1018,11 @@ class ReaderController(private val appContext: Context) {
             try {
                 val list = when {
                     book.sourceId == "local" -> store.localCatalog(book.id)
+                    !isOnline() -> {
+                        val cached = loadCatalogCache(book)
+                        if (cached.isNotEmpty()) cached
+                        else throw IllegalStateException("手表未联网且无本地缓存目录")
+                    }
                     else -> try {
                         val fetched = SourceClient.catalog(appContext, book)
                         if (fetched.isNotEmpty()) saveCatalogCache(book, fetched)
@@ -849,6 +1053,7 @@ class ReaderController(private val appContext: Context) {
                         loadCover(fetchedCover)
                     }
                     currentBook = finalBook
+                    store.saveBookMetaForCache(finalBook)
                     catalog.clear()
                     catalog.addAll(list)
                     chapterIdx = savedIdx.coerceIn(0, (list.size - 1).coerceAtLeast(0))
@@ -880,20 +1085,14 @@ class ReaderController(private val appContext: Context) {
         io.execute {
             try {
                 if (bk.isComic) {
-                    val pages = try {
+                    val localFiles = store.comicChapterDirReadOnly(bk.sourceId, bk.id, ch.id).listFiles()
+                        ?.filter { it.isFile && it.length() > 512 && it.name.startsWith("p_") }
+                        ?.sortedBy { it.name.removePrefix("p_").substringBefore(".").toIntOrNull() ?: 0 }
+                        .orEmpty()
+                    val pages = if (localFiles.isNotEmpty()) {
+                        localFiles.map { Models.ComicPage("file://${it.absolutePath}", 0, 0) }
+                    } else {
                         SourceClient.comicPages(appContext, bk, ch)
-                    } catch (e: Throwable) {
-                        // Offline fallback: read locally cached comic pages in order!
-                        val dir = store.comicChapterDir(bk.sourceId, bk.id, ch.id)
-                        val localFiles = dir.listFiles()
-                            ?.filter { it.isFile && it.length() > 512 && it.name.startsWith("p_") }
-                            ?.sortedBy { it.name.removePrefix("p_").substringBefore(".").toIntOrNull() ?: 0 }
-                            .orEmpty()
-                        if (localFiles.isNotEmpty()) {
-                            localFiles.map { Models.ComicPage("file://${it.absolutePath}", 0, 0) }
-                        } else {
-                            throw e
-                        }
                     }
                     main.post {
                         if (seq != requestSeq) return@post
@@ -933,6 +1132,51 @@ class ReaderController(private val appContext: Context) {
     }
 
     // ---------- Audio & Tones ----------
+
+    fun resolveCachedBook(cacheKey: String, isComic: Boolean): Models.BookItem {
+        val loaded = store.loadBookMetaForCache(cacheKey)
+        val candidates = historyList().map { it.book } + store.shelf() + listOfNotNull(currentBook)
+        val matched = loaded ?: candidates.firstOrNull {
+            "${LocalStore.safe(it.sourceId)}_${LocalStore.safe(it.id)}" == cacheKey
+        }
+        val base = if (matched != null) {
+            matched
+        } else {
+            val (src, id) = when {
+                cacheKey.startsWith("fq_novel_") -> Models.SRC_FQ_NOVEL to cacheKey.removePrefix("fq_novel_")
+                cacheKey.startsWith("fq_manga_") -> Models.SRC_FQ_MANGA to cacheKey.removePrefix("fq_manga_")
+                cacheKey.startsWith("local_") -> "local" to cacheKey.removePrefix("local_")
+                else -> (if (isComic) Models.SRC_FQ_MANGA else Models.SRC_FQ_NOVEL) to cacheKey
+            }
+            val title = store.cacheDisplayTitle(cacheKey).ifBlank { cacheKey }
+            Models.BookItem(src, id, title, "", isComic, "")
+        }
+        val cover = base.coverUrl.ifBlank { savedCoverUrl(base.sourceId, base.id) }
+        if (cover.isNotBlank()) loadCover(cover)
+        return if (cover != base.coverUrl) {
+            Models.BookItem(base.sourceId, base.id, base.title, base.subtitle, base.isComic, cover)
+        } else base
+    }
+
+    fun resolveAudioBook(bookId: String): Models.BookItem {
+        val candidates = historyList().map { it.book } + store.shelf() + listOfNotNull(currentBook)
+        val matched = candidates.firstOrNull { it.id == bookId || LocalStore.safe(it.id) == bookId }
+            ?: store.loadBookMetaForCache("fq_novel_$bookId")
+        val base = if (matched != null) {
+            matched
+        } else {
+            val fallbackTitle = prefs.getString("ameta_bkname_$bookId", null)
+                ?.takeIf { it.isNotBlank() }
+                ?: store.cacheDisplayTitle("fq_novel_$bookId").takeIf { it != "fq_novel_$bookId" }
+                ?: "书籍 $bookId"
+            Models.BookItem(Models.SRC_FQ_NOVEL, bookId, fallbackTitle, "", false, "")
+        }
+        val cover = base.coverUrl.ifBlank { savedCoverUrl(base.sourceId, base.id) }
+        if (cover.isNotBlank()) loadCover(cover)
+        return if (cover != base.coverUrl) {
+            Models.BookItem(base.sourceId, base.id, base.title, base.subtitle, base.isComic, cover)
+        } else base
+    }
 
     fun isItemDownloaded(bk: Models.BookItem, ch: Models.ChapterItem, isAudio: Boolean): Boolean {
         return if (isAudio) {
@@ -1004,8 +1248,6 @@ class ReaderController(private val appContext: Context) {
         ed.apply()
     }
 
-    private var pendingSeekMs = 0
-
     fun isToneDownloaded(bk: Models.BookItem, ch: Models.ChapterItem, toneId: String): Boolean {
         val f = store.findDownloadedAudioForTone(bk.id, ch.id, toneId)
         return f != null && f.length() > 1024 && !CencDecryptor.isEncryptedMp4(f)
@@ -1017,11 +1259,22 @@ class ReaderController(private val appContext: Context) {
         val ch = catalog[chapterIdx]
         val reqTone = selectedToneId
         val reqToneName = selectedToneName
-        val resumeMs = if (keepPosition && audioPosMs > 1000) audioPosMs else 0
         speech.stop()
         if (!downloadOnly) {
+            if (keepPosition && audioPosMs > 1000) {
+                pendingSeekMs = audioPosMs
+                resumeToastPending = false
+            } else {
+                val (savedPos, savedDur, _) = getAudioProgress(bk, ch)
+                if (savedPos > 3000 && (savedDur <= 0 || savedPos < savedDur - 4000)) {
+                    pendingSeekMs = savedPos
+                    resumeToastPending = true
+                } else {
+                    pendingSeekMs = 0
+                    resumeToastPending = false
+                }
+            }
             audio.stop()
-            pendingSeekMs = resumeMs
         }
         saveProgress(bk, chapterIdx, ch.title, isAudio = true)
 
@@ -1113,7 +1366,11 @@ class ReaderController(private val appContext: Context) {
 
     fun cancelDownload() {
         dlCancelFlag = true
+        main.removeCallbacks(dlSpeedTicker)
+        dlActivePool?.shutdownNow()
+        dlActivePool = null
         dlProgress = null
+        dlSpeedText = ""
         dlDoneCount = 0
         dlTotalCount = 0
         dlPercent = 0f
@@ -1121,98 +1378,254 @@ class ReaderController(private val appContext: Context) {
 
     fun startSelectedDownload(isAudio: Boolean, onDone: () -> Unit) {
         val bk = currentBook ?: return
-        val indices = dlSelected.entries.filter { it.value }.map { it.key }.sorted()
-        if (indices.isEmpty()) {
+        val rawIndices = dlSelected.entries.filter { it.value }.map { it.key }.sorted()
+        if (rawIndices.isEmpty()) {
             toast("请先选择章节")
+            return
+        }
+        val indices = rawIndices.filter { it in catalog.indices && !isItemDownloaded(bk, catalog[it], isAudio) }
+        if (indices.isEmpty()) {
+            toast("所选章节均已下载")
             return
         }
         dlCancelFlag = false
         dlDoneCount = 0
         dlTotalCount = indices.size
         dlPercent = 0f
-        dlProgress = "准备下载…"
+        dlSpeedText = ""
+        dlBytesTotal.set(0L)
+        dlLastSpeedTimeMs = System.currentTimeMillis()
+        dlLastSpeedBytes = 0L
+        dlProgress = "准备并发下载…"
+        main.removeCallbacks(dlSpeedTicker)
+        main.postDelayed(dlSpeedTicker, 700L)
         val unit = if (!isAudio && bk.isComic) "话" else "章"
-        io.execute {
-            var ok = 0
-            val total = indices.size.coerceAtLeast(1)
-            for ((k, idx) in indices.withIndex()) {
-                if (dlCancelFlag) break
-                if (idx !in catalog.indices) continue
-                val ch = catalog[idx]
-                main.post {
-                    dlDoneCount = k
-                    dlPercent = (k.toFloat() / total).coerceIn(0f, 1f)
-                    dlProgress = ch.title
-                }
-                try {
-                    if (isAudio) {
-                        val existing = store.findDownloadedAudioForTone(bk.id, ch.id, selectedToneId)
-                        if (existing != null && existing.length() > 1024 && !CencDecryptor.isEncryptedMp4(existing)) {
-                            ok++
-                            main.post {
-                                dlDoneCount = k + 1
-                                dlPercent = ((k + 1).toFloat() / total).coerceIn(0f, 1f)
-                            }
-                            continue
-                        }
-                        val track = AudioEngine.fetchAudioTrack(appContext, bk.id, ch.id, selectedToneId)
-                        val dest = store.audioFile(bk.id, ch.id, track.toneId, track.mimeOrExt)
-                        AudioEngine.downloadAudio(track.url, dest, track.encryptionKey, track.isEncrypt)
-                        val tName = tones.firstOrNull { it.id == track.toneId }?.name ?: selectedToneName
-                        saveAudioMeta(bk, ch, track.toneId, tName)
-                        ok++
-                    } else if (bk.isComic) {
-                        val pages = SourceClient.comicPages(appContext, bk, ch)
-                        var pageOk = 0
-                        val pTotal = pages.size.coerceAtLeast(1)
-                        for (p in pages.indices) {
-                            if (dlCancelFlag) break
-                            val dest = store.comicPageFile(bk.sourceId, bk.id, ch.id, p)
-                            if (dest.exists() && dest.length() > 512) {
-                                pageOk++
-                            } else {
-                                try {
-                                    val conn = URL(pages[p].url).openConnection() as HttpURLConnection
-                                    conn.connectTimeout = 12000
-                                    conn.readTimeout = 20000
-                                    conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-                                    conn.inputStream.use { input ->
-                                        FileOutputStream(dest).use { out -> input.copyTo(out) }
-                                    }
-                                    if (dest.length() > 512) pageOk++ else dest.delete()
-                                } catch (_: Throwable) {}
-                            }
-                            val subPct = ((k + (p + 1).toFloat() / pTotal) / total).coerceIn(0f, 1f)
-                            main.post {
-                                dlPercent = subPct
-                                dlProgress = "${ch.title} (${p + 1}/${pages.size}页)"
-                            }
-                        }
-                        if (pageOk > 0) ok++
-                    } else {
-                        if (!store.isChapterCached(bk.sourceId, bk.id, ch.id)) {
-                            val text = SourceClient.novelContent(appContext, bk, ch)
-                            store.writeCachedChapter(bk.sourceId, bk.id, ch.id, text)
-                        }
-                        ok++
-                    }
-                    main.post {
-                        dlDoneCount = k + 1
-                        dlPercent = ((k + 1).toFloat() / total).coerceIn(0f, 1f)
-                    }
-                } catch (e: Throwable) {
-                    Log.w("PurpleRead", "dl err idx=$idx: ${e.message}")
-                }
+        val hook = object : AudioEngine.DownloadHook {
+            override fun isCancelled(): Boolean = dlCancelFlag
+            override fun onBytes(delta: Int) {
+                if (delta > 0) dlBytesTotal.addAndGet(delta.toLong())
             }
-            main.post {
-                dlProgress = null
-                dlDoneCount = 0
-                dlTotalCount = 0
-                dlPercent = 0f
-                dlSelected.clear()
-                dlRangeStart = -1
-                toast(if (dlCancelFlag) "已取消（完成 $ok/${indices.size} $unit）" else "完成 $ok/${indices.size} $unit")
-                onDone()
+        }
+        io.execute {
+            val okCount = AtomicInteger(0)
+            val doneCount = AtomicInteger(0)
+            val total = indices.size.coerceAtLeast(1)
+            try {
+                if (isAudio) {
+                    val workers = minOf(3, indices.size).coerceAtLeast(1)
+                    val pool = Executors.newFixedThreadPool(workers)
+                    dlActivePool = pool
+                    try {
+                        val futures = indices.map { idx ->
+                            pool.submit {
+                                if (dlCancelFlag || idx !in catalog.indices) return@submit
+                                val ch = catalog[idx]
+                                try {
+                                    val existing = store.findDownloadedAudioForTone(bk.id, ch.id, selectedToneId)
+                                    if (existing != null && existing.length() > 1024 && !CencDecryptor.isEncryptedMp4(existing)) {
+                                        okCount.incrementAndGet()
+                                    } else {
+                                        val track = AudioEngine.fetchAudioTrack(appContext, bk.id, ch.id, selectedToneId)
+                                        if (dlCancelFlag) return@submit
+                                        val dest = store.audioFile(bk.id, ch.id, track.toneId, track.mimeOrExt)
+                                        AudioEngine.downloadAudio(track.url, dest, track.encryptionKey, track.isEncrypt, hook)
+                                        val tName = tones.firstOrNull { it.id == track.toneId }?.name ?: selectedToneName
+                                        saveAudioMeta(bk, ch, track.toneId, tName)
+                                        okCount.incrementAndGet()
+                                    }
+                                } catch (e: Throwable) {
+                                    if (!dlCancelFlag) Log.w("PurpleRead", "audio dl err idx=$idx: ${e.message}")
+                                } finally {
+                                    if (!dlCancelFlag) {
+                                        val done = doneCount.incrementAndGet()
+                                        main.post {
+                                            dlDoneCount = done
+                                            dlPercent = (done.toFloat() / total).coerceIn(0f, 1f)
+                                            dlProgress = "并发${workers}路 · ${ch.title}"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        futures.forEach {
+                            try {
+                                it.get()
+                            } catch (_: Throwable) {}
+                        }
+                    } finally {
+                        pool.shutdownNow()
+                        if (dlActivePool === pool) dlActivePool = null
+                    }
+                } else if (bk.isComic) {
+                    val referer = sourceManager.findById(bk.sourceId)?.let {
+                        try {
+                            JSONObject(it.rawJson).optString("baseUrl", "")
+                        } catch (_: Throwable) {
+                            ""
+                        }
+                    }.orEmpty()
+                    for ((k, idx) in indices.withIndex()) {
+                        if (dlCancelFlag) break
+                        if (idx !in catalog.indices) continue
+                        val ch = catalog[idx]
+                        main.post {
+                            dlDoneCount = k
+                            dlPercent = (k.toFloat() / total).coerceIn(0f, 1f)
+                            dlProgress = ch.title
+                        }
+                        try {
+                            val pages = SourceClient.comicPages(appContext, bk, ch)
+                            val pTotal = pages.size.coerceAtLeast(1)
+                            val pageOk = AtomicInteger(0)
+                            val pageDone = AtomicInteger(0)
+                            val workers = minOf(4, pages.size).coerceAtLeast(1)
+                            val pool = Executors.newFixedThreadPool(workers)
+                            dlActivePool = pool
+                            try {
+                                val futures = pages.indices.map { p ->
+                                    pool.submit {
+                                        if (dlCancelFlag) return@submit
+                                        val dest = store.comicPageFile(bk.sourceId, bk.id, ch.id, p)
+                                        if (dest.exists() && dest.length() > 512) {
+                                            pageOk.incrementAndGet()
+                                        } else {
+                                            var conn: HttpURLConnection? = null
+                                            try {
+                                                dest.parentFile?.let { parent ->
+                                                    if (!parent.exists()) parent.mkdirs()
+                                                }
+                                                conn = URL(pages[p].url).openConnection() as HttpURLConnection
+                                                conn.connectTimeout = 12000
+                                                conn.readTimeout = 20000
+                                                conn.setRequestProperty(
+                                                    "User-Agent",
+                                                    "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Mobile Safari/537.36"
+                                                )
+                                                conn.setRequestProperty("Accept", "image/webp,image/apng,image/*,*/*;q=0.8")
+                                                conn.setRequestProperty("Connection", "keep-alive")
+                                                if (referer.isNotBlank()) {
+                                                    conn.setRequestProperty("Referer", referer)
+                                                }
+                                                val code = conn.responseCode
+                                                val ctype = (conn.contentType ?: "").lowercase()
+                                                if (code !in 200..299 || ctype.startsWith("text/")) {
+                                                    dest.delete()
+                                                } else {
+                                                    conn.inputStream.use { input ->
+                                                        java.io.BufferedOutputStream(FileOutputStream(dest), 65536).use { out ->
+                                                            val buf = ByteArray(65536)
+                                                            while (true) {
+                                                                if (dlCancelFlag) {
+                                                                    dest.delete()
+                                                                    return@submit
+                                                                }
+                                                                val n = input.read(buf)
+                                                                if (n == -1) break
+                                                                out.write(buf, 0, n)
+                                                                dlBytesTotal.addAndGet(n.toLong())
+                                                            }
+                                                        }
+                                                    }
+                                                    if (dest.length() > 512) pageOk.incrementAndGet() else dest.delete()
+                                                }
+                                            } catch (_: Throwable) {
+                                                dest.delete()
+                                            } finally {
+                                                conn?.disconnect()
+                                            }
+                                        }
+                                        if (!dlCancelFlag) {
+                                            val curPageDone = pageDone.incrementAndGet()
+                                            val subPct = ((k + curPageDone.toFloat() / pTotal) / total).coerceIn(0f, 1f)
+                                            main.post {
+                                                dlPercent = subPct
+                                                dlProgress = "${ch.title} ($curPageDone/${pages.size}页)"
+                                            }
+                                        }
+                                    }
+                                }
+                                futures.forEach {
+                                    try {
+                                        it.get()
+                                    } catch (_: Throwable) {}
+                                }
+                            } finally {
+                                pool.shutdownNow()
+                                if (dlActivePool === pool) dlActivePool = null
+                            }
+                            if (pageOk.get() > 0) {
+                                okCount.incrementAndGet()
+                            } else {
+                                store.deleteRecursive(store.comicChapterDirReadOnly(bk.sourceId, bk.id, ch.id))
+                            }
+                        } catch (e: Throwable) {
+                            if (!dlCancelFlag) Log.w("PurpleRead", "comic dl err idx=$idx: ${e.message}")
+                        }
+                        if (!dlCancelFlag) {
+                            val done = doneCount.incrementAndGet()
+                            main.post {
+                                dlDoneCount = done
+                                dlPercent = (done.toFloat() / total).coerceIn(0f, 1f)
+                            }
+                        }
+                    }
+                } else {
+                    val workers = minOf(4, indices.size).coerceAtLeast(1)
+                    val pool = Executors.newFixedThreadPool(workers)
+                    dlActivePool = pool
+                    try {
+                        val futures = indices.map { idx ->
+                            pool.submit {
+                                if (dlCancelFlag || idx !in catalog.indices) return@submit
+                                val ch = catalog[idx]
+                                try {
+                                    if (!store.isChapterCached(bk.sourceId, bk.id, ch.id)) {
+                                        val text = SourceClient.novelContent(appContext, bk, ch)
+                                        if (dlCancelFlag) return@submit
+                                        store.writeCachedChapter(bk.sourceId, bk.id, ch.id, text)
+                                        dlBytesTotal.addAndGet(text.toByteArray(Charsets.UTF_8).size.toLong())
+                                    }
+                                    okCount.incrementAndGet()
+                                } catch (e: Throwable) {
+                                    if (!dlCancelFlag) Log.w("PurpleRead", "novel dl err idx=$idx: ${e.message}")
+                                } finally {
+                                    if (!dlCancelFlag) {
+                                        val done = doneCount.incrementAndGet()
+                                        main.post {
+                                            dlDoneCount = done
+                                            dlPercent = (done.toFloat() / total).coerceIn(0f, 1f)
+                                            dlProgress = "并发${workers}路 · ${ch.title}"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        futures.forEach {
+                            try {
+                                it.get()
+                            } catch (_: Throwable) {}
+                        }
+                    } finally {
+                        pool.shutdownNow()
+                        if (dlActivePool === pool) dlActivePool = null
+                    }
+                }
+            } finally {
+                val ok = okCount.get()
+                val cancelled = dlCancelFlag
+                main.post {
+                    main.removeCallbacks(dlSpeedTicker)
+                    dlActivePool = null
+                    dlProgress = null
+                    dlSpeedText = ""
+                    dlDoneCount = 0
+                    dlTotalCount = 0
+                    dlPercent = 0f
+                    dlSelected.clear()
+                    dlRangeStart = -1
+                    toast(if (cancelled) "已取消（完成 $ok/${indices.size} $unit）" else "完成 $ok/${indices.size} $unit")
+                    onDone()
+                }
             }
         }
     }

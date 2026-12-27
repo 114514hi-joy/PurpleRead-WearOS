@@ -452,27 +452,55 @@ public final class AudioEngine {
             || low.contains(".wav") || low.contains("audio") || low.contains("tos-") || low.contains("play");
     }
 
+    public interface DownloadHook {
+        boolean isCancelled();
+        void onBytes(int delta);
+    }
+
     static File downloadAudio(String urlStr, File dest) throws Exception {
-        return downloadAudio(urlStr, dest, null, false);
+        return downloadAudio(urlStr, dest, null, false, null);
     }
 
     static File downloadAudio(String urlStr, File dest, String encryptionKey, boolean isEncrypt) throws Exception {
+        return downloadAudio(urlStr, dest, encryptionKey, isEncrypt, null);
+    }
+
+    static File downloadAudio(String urlStr, File dest, String encryptionKey, boolean isEncrypt, DownloadHook hook) throws Exception {
         File tmp = new File(dest.getParentFile(), dest.getName() + ".part");
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
         conn.setRequestProperty("User-Agent", "Mozilla/5.0");
-        int code = conn.getResponseCode();
-        if (code < 200 || code >= 300) {
-            throw new IOException("下载失败 HTTP " + code);
-        }
-        try (InputStream in = conn.getInputStream();
-             FileOutputStream out = new FileOutputStream(tmp)) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                out.write(buf, 0, n);
+        conn.setRequestProperty("Connection", "keep-alive");
+        try {
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new IOException("下载失败 HTTP " + code);
             }
+            try (InputStream in = conn.getInputStream();
+                 BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(tmp), 65536)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (hook != null && hook.isCancelled()) {
+                        tmp.delete();
+                        throw new InterruptedIOException("cancelled");
+                    }
+                    out.write(buf, 0, n);
+                    if (hook != null) hook.onBytes(n);
+                }
+            }
+        } catch (Exception e) {
+            if (hook != null && hook.isCancelled()) {
+                tmp.delete();
+            }
+            throw e;
+        } finally {
+            conn.disconnect();
+        }
+        if (hook != null && hook.isCancelled()) {
+            tmp.delete();
+            throw new InterruptedIOException("cancelled");
         }
         if (tmp.length() < 512) {
             tmp.delete();

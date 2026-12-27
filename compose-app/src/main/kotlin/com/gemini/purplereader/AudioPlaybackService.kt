@@ -84,7 +84,13 @@ class AudioPlaybackService : Service() {
             ACTION_NEXT -> c.playNextChapterAudio()
             ACTION_STOP -> {
                 c.stopAllAudio()
-                stopSelf()
+                if (!c.keepAlive) {
+                    stopSelf()
+                }
+                return if (c.keepAlive) START_STICKY else START_NOT_STICKY
+            }
+            ACTION_DISABLE_KEEP_ALIVE -> {
+                c.toggleKeepAlive(false)
                 return START_NOT_STICKY
             }
             ACTION_SYNC -> {
@@ -95,10 +101,12 @@ class AudioPlaybackService : Service() {
                 val pos = intent.getIntExtra(EXTRA_POS, 0)
                 val dur = intent.getIntExtra(EXTRA_DUR, 0)
                 val speed = intent.getFloatExtra(EXTRA_SPEED, 1.0f)
-                applyState(playing, paused, title, book, pos, dur, speed)
+                val keepAlive = intent.getBooleanExtra(EXTRA_KEEP_ALIVE, c.keepAlive)
+                val keepAliveSub = intent.getStringExtra(EXTRA_KEEP_ALIVE_SUB) ?: "点击返回阅读 · 可在设置中关闭"
+                applyState(playing, paused, title, book, pos, dur, speed, keepAlive, keepAliveSub)
             }
         }
-        return START_NOT_STICKY
+        return if (c.keepAlive) START_STICKY else START_NOT_STICKY
     }
 
     private fun ensureChannel() {
@@ -116,6 +124,22 @@ class AudioPlaybackService : Service() {
         }
     }
 
+    private fun promoteForeground(notif: Notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(
+                    NOTIF_ID,
+                    notif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+        } catch (_: Throwable) {
+            nm.notify(NOTIF_ID, notif)
+        }
+    }
+
     fun applyState(
         playing: Boolean,
         paused: Boolean,
@@ -124,6 +148,8 @@ class AudioPlaybackService : Service() {
         posMs: Int,
         durMs: Int,
         speed: Float,
+        keepAlive: Boolean = false,
+        keepAliveSub: String = "点击返回阅读 · 可在设置中关闭",
     ) {
         if (!playing && !paused) {
             try {
@@ -133,6 +159,10 @@ class AudioPlaybackService : Service() {
                         .build()
                 )
             } catch (_: Throwable) {}
+            if (keepAlive) {
+                promoteForeground(buildKeepAliveNotification(keepAliveSub))
+                return
+            }
             try {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } catch (_: Throwable) {}
@@ -176,26 +206,46 @@ class AudioPlaybackService : Service() {
         session.isActive = true
 
         val notif = buildNotification(playing)
-        if (playing) {
-            try {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    startForeground(
-                        NOTIF_ID,
-                        notif,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-                    )
-                } else {
-                    startForeground(NOTIF_ID, notif)
-                }
-            } catch (_: Throwable) {
-                nm.notify(NOTIF_ID, notif)
-            }
+        if (playing || keepAlive) {
+            promoteForeground(notif)
         } else {
             try {
                 stopForeground(STOP_FOREGROUND_DETACH)
             } catch (_: Throwable) {}
             nm.notify(NOTIF_ID, notif)
         }
+    }
+
+    private fun buildKeepAliveNotification(subText: String): Notification {
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, ComposeMainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentTitle("紫阅阅读 · 后台保活中")
+            .setContentText(subText.ifBlank { "点击返回阅读 · 可在设置中关闭" })
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(
+                Notification.Action.Builder(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "关闭保活",
+                    actionPendingIntent(ACTION_DISABLE_KEEP_ALIVE, 5),
+                ).build()
+            )
+            .build()
     }
 
     private fun actionPendingIntent(action: String, reqCode: Int): PendingIntent {
@@ -285,6 +335,7 @@ class AudioPlaybackService : Service() {
         private const val ACTION_TOGGLE = "com.gemini.purplereader.ACTION_TOGGLE"
         private const val ACTION_NEXT = "com.gemini.purplereader.ACTION_NEXT"
         private const val ACTION_STOP = "com.gemini.purplereader.ACTION_STOP"
+        private const val ACTION_DISABLE_KEEP_ALIVE = "com.gemini.purplereader.ACTION_DISABLE_KEEP_ALIVE"
         private const val EXTRA_PLAYING = "playing"
         private const val EXTRA_PAUSED = "paused"
         private const val EXTRA_TITLE = "title"
@@ -292,6 +343,8 @@ class AudioPlaybackService : Service() {
         private const val EXTRA_POS = "pos"
         private const val EXTRA_DUR = "dur"
         private const val EXTRA_SPEED = "speed"
+        private const val EXTRA_KEEP_ALIVE = "keep_alive"
+        private const val EXTRA_KEEP_ALIVE_SUB = "keep_alive_sub"
 
         @Volatile
         var instance: AudioPlaybackService? = null
@@ -305,13 +358,15 @@ class AudioPlaybackService : Service() {
             posMs: Int,
             durMs: Int,
             speed: Float,
+            keepAlive: Boolean = false,
+            keepAliveSub: String = "点击返回阅读 · 可在设置中关闭",
         ) {
             val active = instance
             if (active != null) {
-                active.applyState(playing, paused, title, bookTitle, posMs, durMs, speed)
+                active.applyState(playing, paused, title, bookTitle, posMs, durMs, speed, keepAlive, keepAliveSub)
                 return
             }
-            if (!playing) return
+            if (!playing && !keepAlive) return
             val i = Intent(context, AudioPlaybackService::class.java).apply {
                 action = ACTION_SYNC
                 putExtra(EXTRA_PLAYING, playing)
@@ -321,6 +376,8 @@ class AudioPlaybackService : Service() {
                 putExtra(EXTRA_POS, posMs)
                 putExtra(EXTRA_DUR, durMs)
                 putExtra(EXTRA_SPEED, speed)
+                putExtra(EXTRA_KEEP_ALIVE, keepAlive)
+                putExtra(EXTRA_KEEP_ALIVE_SUB, keepAliveSub)
             }
             try {
                 if (Build.VERSION.SDK_INT >= 26) {

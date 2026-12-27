@@ -167,6 +167,45 @@ public final class LocalStore {
         prefs.edit().putString("cname_" + safe(sourceId) + "_" + safe(bookId), title.trim()).apply();
     }
 
+    void saveBookMetaForCache(Models.BookItem book) {
+        if (book == null || book.id == null || book.id.trim().isEmpty()) return;
+        try {
+            String key = safe(book.sourceId) + "_" + safe(book.id);
+            JSONObject o = new JSONObject();
+            o.put("src", book.sourceId);
+            o.put("id", book.id);
+            o.put("title", book.title == null ? "" : book.title);
+            o.put("comic", book.isComic);
+            o.put("cover", book.coverUrl == null ? "" : book.coverUrl);
+            SharedPreferences.Editor ed = prefs.edit().putString("cmeta_" + key, o.toString());
+            if (book.title != null && !book.title.trim().isEmpty()) {
+                ed.putString("cname_" + key, book.title.trim());
+            }
+            ed.apply();
+        } catch (Throwable ignored) {}
+    }
+
+    Models.BookItem loadBookMetaForCache(String key) {
+        if (key == null || key.isEmpty()) return null;
+        try {
+            String raw = prefs.getString("cmeta_" + key, null);
+            if (raw == null || raw.isEmpty()) return null;
+            JSONObject o = new JSONObject(raw);
+            String id = o.optString("id", "");
+            if (id.isEmpty()) return null;
+            return new Models.BookItem(
+                o.optString("src", Models.SRC_FQ_NOVEL),
+                id,
+                o.optString("title", cacheDisplayTitle(key)),
+                "",
+                o.optBoolean("comic", false),
+                o.optString("cover", "")
+            );
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     String cacheDisplayTitle(String key) {
         return prefs.getString("cname_" + key, key);
     }
@@ -190,26 +229,49 @@ public final class LocalStore {
 
     // ---------- Offline Comic Chapter Cache ----------
 
+    File comicChapterDirReadOnly(String sourceId, String bookId, String chapterId) {
+        return new File(ctx.getFilesDir(), "comic_cache/" + safe(sourceId) + "_" + safe(bookId) + "/" + safe(chapterId));
+    }
+
     File comicChapterDir(String sourceId, String bookId, String chapterId) {
-        File dir = new File(ctx.getFilesDir(), "comic_cache/" + safe(sourceId) + "_" + safe(bookId) + "/" + safe(chapterId));
+        File dir = comicChapterDirReadOnly(sourceId, bookId, chapterId);
         if (!dir.exists()) dir.mkdirs();
         return dir;
     }
 
     File comicPageFile(String sourceId, String bookId, String chapterId, int pageIndex) {
-        return new File(comicChapterDir(sourceId, bookId, chapterId), "p_" + pageIndex + ".img");
+        return new File(comicChapterDirReadOnly(sourceId, bookId, chapterId), "p_" + pageIndex + ".img");
+    }
+
+    boolean hasValidComicPages(File chDir) {
+        if (chDir == null || !chDir.isDirectory()) return false;
+        File[] files = chDir.listFiles();
+        if (files == null) return false;
+        for (File f : files) {
+            if (f.isFile() && f.length() > 512 && f.getName().startsWith("p_")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     boolean isComicChapterCached(String sourceId, String bookId, String chapterId) {
-        File dir = new File(ctx.getFilesDir(), "comic_cache/" + safe(sourceId) + "_" + safe(bookId) + "/" + safe(chapterId));
-        String[] list = dir.list();
-        return list != null && list.length > 0;
+        return hasValidComicPages(comicChapterDirReadOnly(sourceId, bookId, chapterId));
     }
 
     int cachedComicChapterCount(String sourceId, String bookId) {
         File dir = new File(ctx.getFilesDir(), "comic_cache/" + safe(sourceId) + "_" + safe(bookId));
-        String[] list = dir.list();
-        return list == null ? 0 : list.length;
+        File[] subDirs = dir.listFiles();
+        if (subDirs == null) return 0;
+        int valid = 0;
+        for (File sub : subDirs) {
+            if (hasValidComicPages(sub)) {
+                valid++;
+            } else if (sub.isDirectory()) {
+                deleteRecursive(sub);
+            }
+        }
+        return valid;
     }
 
     long dirSizeBytes(File dir) {
@@ -267,9 +329,14 @@ public final class LocalStore {
         if (cDirs != null) {
             for (File d : cDirs) {
                 if (!d.isDirectory()) continue;
-                String[] items = d.list();
-                if (items == null || items.length == 0) continue;
-                out.add(new CacheSummary(d.getName(), d, items.length, dirSizeBytes(d), true));
+                File[] subs = d.listFiles();
+                if (subs == null) continue;
+                int validCount = 0;
+                for (File sub : subs) {
+                    if (hasValidComicPages(sub)) validCount++;
+                }
+                if (validCount == 0) continue;
+                out.add(new CacheSummary(d.getName(), d, validCount, dirSizeBytes(d), true));
             }
         }
         return out;
@@ -423,7 +490,7 @@ public final class LocalStore {
         }
     }
 
-    private static String safe(String s) {
+    static String safe(String s) {
         if (s == null) return "x";
         return s.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
