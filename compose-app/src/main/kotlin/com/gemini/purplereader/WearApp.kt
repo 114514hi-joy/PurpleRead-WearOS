@@ -10,10 +10,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -372,6 +374,41 @@ internal fun CoverAvatar(
 }
 
 @Composable
+private fun HomeTile(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    badgeBg: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF1A1522))
+            .border(1.dp, Color(0x22DFCCFF), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(badgeBg),
+        ) {
+            Icon(icon, contentDescription = title, tint = iconTint, modifier = Modifier.size(16.dp))
+        }
+        Column {
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
 private fun HomeScreen(
     ctrl: ReaderController,
     onOpenBook: (Models.BookItem, Int, Boolean) -> Unit,
@@ -391,12 +428,19 @@ private fun HomeScreen(
         TransformingLazyColumn(
             state = listState,
             contentPadding = ctrl.listContentPadding(contentPadding),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF281642), Color.Black),
+                        radius = 380f,
+                    )
+                ),
         ) {
             item {
                 ListHeader(modifier = Modifier.fillMaxWidth()) {
-                    Text("紫阅阅读", fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                    Text("紫阅阅读", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
             }
             if (ctrl.availableUpdate != null) {
@@ -413,97 +457,180 @@ private fun HomeScreen(
             }
             if (lastRead != null) {
                 item {
-                    FilledTonalButton(
-                        onClick = { onOpenBook(lastRead.first, lastRead.second, false) },
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF33204E), Color(0xFF191324))
+                                )
+                            )
+                            .border(1.dp, Color(0x38DFCCFF), RoundedCornerShape(22.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenBook(lastRead.first, lastRead.second, false) },
+                        ) {
                             CoverAvatar(
                                 lastRead.first.title,
                                 ctrl.coverBitmaps[lastRead.first.coverUrl],
-                                Modifier.size(34.dp),
+                                Modifier.size(40.dp, 50.dp),
                             )
-                        },
-                        label = {
-                            Text("继续阅读 · ${lastRead.first.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        secondaryLabel = {
-                            Text(lastRead.third.ifBlank { "第${lastRead.second + 1}章" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                    )
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    lastRead.first.title,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    lastRead.third.ifBlank { "第${lastRead.second + 1}章" },
+                                    color = Color(0xFFCBB2FF),
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
+                                onClick = { onOpenBook(lastRead.first, lastRead.second, false) },
+                                modifier = Modifier.weight(1f),
+                                label = {
+                                    Text(
+                                        "继续阅读",
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                },
+                            )
+                            if (!lastRead.first.isComic) {
+                                FilledTonalIconButton(
+                                    onClick = { onOpenBook(lastRead.first, lastRead.second, true) },
+                                    modifier = Modifier.size(42.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Headphones,
+                                        contentDescription = "听书",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 item {
-                    Button(
-                        onClick = onDiscover,
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = { Icon(Icons.Rounded.Explore, null) },
-                        label = { Text("去发现找书") },
-                        secondaryLabel = { Text("按书源独立推荐与搜索") },
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF33204E), Color(0xFF191324))
+                                )
+                            )
+                            .border(1.dp, Color(0x38DFCCFF), RoundedCornerShape(22.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("开启你的第一本书", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        Button(
+                            onClick = onDiscover,
+                            modifier = Modifier.fillMaxWidth(),
+                            icon = { Icon(Icons.Rounded.Explore, null) },
+                            label = { Text("去发现找书") },
+                        )
+                    }
                 }
             }
-            if (lastAudio != null) {
+            if (lastAudio != null && lastAudio.first.id != lastRead?.first?.id) {
                 item {
                     FilledTonalButton(
                         onClick = { onOpenBook(lastAudio.first, lastAudio.second, true) },
                         modifier = Modifier.fillMaxWidth(),
                         icon = { Icon(Icons.Rounded.Headphones, null, tint = MaterialTheme.colorScheme.primary) },
-                        label = {
-                            Text("继续听书 · ${lastAudio.first.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        secondaryLabel = {
-                            Text(lastAudio.third.ifBlank { "第${lastAudio.second + 1}章" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
+                        label = { Text("继续听书 · ${lastAudio.first.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        secondaryLabel = { Text(lastAudio.third.ifBlank { "第${lastAudio.second + 1}章" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
+                }
+            }
+            // 2x2 Tinted Bento Grid
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HomeTile(
+                        title = "发现",
+                        subtitle = "书源推荐",
+                        icon = Icons.Rounded.Explore,
+                        iconTint = Color(0xFFCBB2FF),
+                        badgeBg = Color(0xFF352452),
+                        onClick = onDiscover,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HomeTile(
+                        title = "漫画",
+                        subtitle = "高清连看",
+                        icon = Icons.Rounded.AutoStories,
+                        iconTint = Color(0xFFFFB2C8),
+                        badgeBg = Color(0xFF4A2033),
+                        onClick = onComics,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
             item {
-                FilledTonalButton(
-                    onClick = onResources,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = { Icon(Icons.Rounded.LibraryBooks, null, tint = MaterialTheme.colorScheme.primary) },
-                    label = { Text("资源") },
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HomeTile(
+                        title = "搜索",
+                        subtitle = "全源搜书",
+                        icon = Icons.Rounded.Search,
+                        iconTint = Color(0xFF9CE2FF),
+                        badgeBg = Color(0xFF1A3647),
+                        onClick = onSearch,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HomeTile(
+                        title = "资源",
+                        subtitle = "书架/下载",
+                        icon = Icons.Rounded.LibraryBooks,
+                        iconTint = Color(0xFFFFD89C),
+                        badgeBg = Color(0xFF42311A),
+                        onClick = onResources,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
+            // Bottom 2-column utility row
             item {
-                FilledTonalButton(
-                    onClick = onDiscover,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = { Icon(Icons.Rounded.Explore, null, tint = MaterialTheme.colorScheme.primary) },
-                    label = { Text("发现") },
-                )
-            }
-            item {
-                FilledTonalButton(
-                    onClick = onComics,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = { Icon(Icons.Rounded.AutoStories, null, tint = MaterialTheme.colorScheme.primary) },
-                    label = { Text("漫画") },
-                )
-            }
-            item {
-                FilledTonalButton(
-                    onClick = onSearch,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary) },
-                    label = { Text("搜索小说") },
-                )
-            }
-            item {
-                FilledTonalButton(
-                    onClick = onHistory,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = { Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.primary) },
-                    label = { Text("阅读历史") },
-                )
-            }
-            item {
-                FilledTonalButton(
-                    onClick = onSettings,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = { Icon(Icons.Rounded.Settings, null, tint = MaterialTheme.colorScheme.primary) },
-                    label = { Text("设置") },
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilledTonalButton(
+                        onClick = onHistory,
+                        modifier = Modifier.weight(1f),
+                        icon = { Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) },
+                        label = { Text("历史", maxLines = 1) },
+                    )
+                    FilledTonalButton(
+                        onClick = onSettings,
+                        modifier = Modifier.weight(1f),
+                        icon = { Icon(Icons.Rounded.Settings, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) },
+                        label = { Text("设置", maxLines = 1) },
+                    )
+                }
             }
         }
     }

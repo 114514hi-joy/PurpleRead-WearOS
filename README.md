@@ -1,16 +1,18 @@
 # 紫阅阅读（PurpleRead）
 
-面向 **Wear OS / Android 设备（Android 7.1 – Android 15，API 25–35）** 打造的纯黑 AMOLED 小说、漫画与有声听书阅读器，采用官方 **Jetpack Compose for Wear OS（Material 3 Expressive）** 组件构建，R8 精简发布包约 **4.24 MB（`armeabi-v7a`）**。
+面向 **Wear OS / Android 设备（Android 7.1 – Android 15，API 25–35）** 打造的纯黑 AMOLED 小说、漫画与有声听书阅读器，采用官方 **Jetpack Compose for Wear OS（Material 3 Expressive）** 组件构建，R8 精简发布包约 **4.25 MB（`armeabi-v7a`）**。
 
-> 当前版本：**`v2.3.1-compose`（`versionCode = 7`）**  
+> 当前版本：**`v2.4.1-compose`（`versionCode = 9`）**  
 > 开源仓库：<https://github.com/114514hi-joy/PurpleRead-WearOS>  
 > 在线发布页：<https://114514hi-joy.github.io/#case-9>
 
 ## 核心功能
 
 - **官方 Wear OS Material 3 Expressive 体验**：基于 `AppScaffold`、`TimeText`、`SwipeDismissableNavHost`、`TransformingLazyColumn`、`Slider`、`SwitchButton`、`CheckboxButton`，支持表冠滚动、右滑返回与弧形滚动条。
-- **首次启动新手引导 & 圆表 / 方表全适配**：
-  - 4 步引导：用户协议与免责声明 → 表盘形态选择（自动识别系统 `isScreenRound` 并可手动覆盖）→ `75%–135%` 实时界面缩放预览 → 核心手势小贴士。
+- **旗舰视觉体验 & 4 步极光新手引导**：
+  - 首页重构为紫色径向微光 + 带真实封面「正在读」Hero 大卡（一键继续阅读 + 右侧快捷听书圆钮）+ 发现/漫画/搜索/资源 **2×2 彩色微光磁贴宫格** + 底部历史/设置紧凑双列。
+  - 4 步引导采用紫韵极光背景、呼吸品牌徽章、弹性步骤点阵、**弹簧变形的圆/方表动态手表线框**、真实迷你书卡缩放预览与四色图标手势微卡片（含轻触震动反馈）。
+  - 书详页新增氛围光与胶囊标签（书源/章数/缓存）；自动从详情接口回填并永久持久化真实封面至首页、书详页与阅读历史页；小说正文新增顶部防时钟遮挡渐变遮罩。
   - 全应用列表页、小说正文及长按菜单、漫画底部按钮与重置悬浮钮、加载/报错遮罩及下载进度页全面接入圆表防切角安全边距；设置页可随时切换形态或重进引导。
 - **多书源小说 & 漫画**：
   - 内置番茄内核（FqCore）、MyACG / Venera JS 书源（QuickJS 运行时 + Jsoup），并支持导入 Legado JSON 订阅链接。

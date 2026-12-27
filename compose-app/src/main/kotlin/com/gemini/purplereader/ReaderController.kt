@@ -326,6 +326,22 @@ class ReaderController(private val appContext: Context) {
         }
     }
 
+    fun savedCoverUrl(sourceId: String, bookId: String): String {
+        return prefs.getString("cover_${sourceId}_$bookId", "") ?: ""
+    }
+
+    fun persistCoverUrl(book: Models.BookItem, url: String) {
+        if (url.isBlank()) return
+        val ed = prefs.edit().putString("cover_${book.sourceId}_${book.id}", url)
+        if (prefs.getString("last_id", "") == book.id) {
+            ed.putString("last_cover", url)
+        }
+        if (prefs.getString("last_audio_id", "") == book.id) {
+            ed.putString("last_audio_cover", url)
+        }
+        ed.apply()
+    }
+
     fun lastReadingBook(): Triple<Models.BookItem, Int, String>? {
         val id = prefs.getString("last_id", "") ?: ""
         if (id.isEmpty()) return null
@@ -334,7 +350,7 @@ class ReaderController(private val appContext: Context) {
         val ch = prefs.getString("last_ch", "") ?: ""
         val idx = prefs.getInt("last_idx", 0)
         val comic = prefs.getBoolean("last_comic", false)
-        val cover = prefs.getString("last_cover", "") ?: ""
+        val cover = (prefs.getString("last_cover", "") ?: "").ifBlank { savedCoverUrl(src, id) }
         if (cover.isNotBlank()) loadCover(cover)
         return Triple(Models.BookItem(src, id, title, "", comic, cover), idx, ch)
     }
@@ -346,7 +362,7 @@ class ReaderController(private val appContext: Context) {
         val title = prefs.getString("last_audio_title", "继续听书") ?: "继续听书"
         val ch = prefs.getString("last_audio_ch", "") ?: ""
         val idx = prefs.getInt("last_audio_idx", 0)
-        val cover = prefs.getString("last_audio_cover", "") ?: ""
+        val cover = (prefs.getString("last_audio_cover", "") ?: "").ifBlank { savedCoverUrl(src, id) }
         if (cover.isNotBlank()) loadCover(cover)
         return Triple(Models.BookItem(src, id, title, "", false, cover), idx, ch)
     }
@@ -359,7 +375,10 @@ class ReaderController(private val appContext: Context) {
             .putString("last_ch", chTitle)
             .putInt("last_idx", idx)
             .putBoolean("last_comic", book.isComic)
-        if (book.coverUrl.isNotBlank()) ed.putString("last_cover", book.coverUrl)
+        if (book.coverUrl.isNotBlank()) {
+            ed.putString("last_cover", book.coverUrl)
+            ed.putString("cover_${book.sourceId}_${book.id}", book.coverUrl)
+        }
         if (isAudio && !book.isComic) {
             ed.putString("last_audio_src", book.sourceId)
                 .putString("last_audio_id", book.id)
@@ -404,14 +423,19 @@ class ReaderController(private val appContext: Context) {
             val arr = JSONArray(prefs.getString("history_json", "[]"))
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
+                val src = o.optString("src", Models.SRC_FQ_NOVEL)
+                val id = o.optString("id", "")
+                val cover = savedCoverUrl(src, id)
+                if (cover.isNotBlank()) loadCover(cover)
                 out.add(
                     HistoryEntry(
                         Models.BookItem(
-                            o.optString("src", Models.SRC_FQ_NOVEL),
-                            o.optString("id", ""),
+                            src,
+                            id,
                             o.optString("title", "未命名"),
                             o.optString("sub", ""),
                             o.optBoolean("comic", false),
+                            cover,
                         ),
                         o.optInt("idx", 0),
                         o.optString("ch", ""),
@@ -778,11 +802,18 @@ class ReaderController(private val appContext: Context) {
 
     fun openBook(book: Models.BookItem, preferredIdx: Int = -1, onReady: () -> Unit) {
         val seq = ++requestSeq
-        currentBook = book
+        val initialCover = book.coverUrl.ifBlank { savedCoverUrl(book.sourceId, book.id) }
+        val initialBook = if (initialCover != book.coverUrl) {
+            Models.BookItem(book.sourceId, book.id, book.title, book.subtitle, book.isComic, initialCover)
+        } else book
+        currentBook = initialBook
         store.saveBookTitleForCache(book.sourceId, book.id, book.title)
         loadingMessage = "正在读取《${book.title}》目录…"
         errorMessage = null
-        if (book.coverUrl.isNotBlank()) loadCover(book.coverUrl)
+        if (initialCover.isNotBlank()) {
+            persistCoverUrl(initialBook, initialCover)
+            loadCover(initialCover)
+        }
         io.execute {
             val savedIdx = if (preferredIdx >= 0) preferredIdx else prefs.getInt("prog_${book.sourceId}_${book.id}", 0)
             try {
@@ -797,13 +828,27 @@ class ReaderController(private val appContext: Context) {
                         if (cached.isNotEmpty()) cached else throw e
                     }
                 }
-                val intro = if (isOnline()) {
-                    try { SourceClient.bookIntro(appContext, book) } catch (_: Throwable) { book.subtitle.ifBlank { "离线目录已就绪" } }
+                val meta = if (isOnline()) {
+                    try {
+                        SourceClient.bookMeta(appContext, initialBook)
+                    } catch (_: Throwable) {
+                        arrayOf(book.subtitle.ifBlank { "离线目录已就绪" }, initialCover)
+                    }
                 } else {
-                    "离线模式 · 使用本地缓存目录"
+                    arrayOf("离线模式 · 使用本地缓存目录", initialCover)
                 }
+                val intro = meta[0]
+                val fetchedCover = meta[1].ifBlank { initialCover }
+                val finalBook = if (fetchedCover != initialBook.coverUrl) {
+                    Models.BookItem(book.sourceId, book.id, book.title, book.subtitle, book.isComic, fetchedCover)
+                } else initialBook
                 main.post {
                     if (seq != requestSeq) return@post
+                    if (fetchedCover.isNotBlank()) {
+                        persistCoverUrl(finalBook, fetchedCover)
+                        loadCover(fetchedCover)
+                    }
+                    currentBook = finalBook
                     catalog.clear()
                     catalog.addAll(list)
                     chapterIdx = savedIdx.coerceIn(0, (list.size - 1).coerceAtLeast(0))
@@ -910,7 +955,9 @@ class ReaderController(private val appContext: Context) {
         val savedBook = prefs.getString("ameta_bk_${bookId}_$chapterId", null)
             ?: prefs.getString("ameta_bkname_$bookId", null)
         val savedTone = prefs.getString("ameta_tone_$toneId", null)
+            ?.takeIf { it.isNotBlank() && it != "升级版" }
             ?: tones.firstOrNull { it.id == toneId }?.name
+            ?: AudioEngine.lookupCachedToneName(appContext, toneId).takeIf { it.isNotBlank() }
             ?: if (toneId.isNotBlank()) "音色$toneId" else ""
         if (!savedTitle.isNullOrBlank() && !savedBook.isNullOrBlank()) {
             return Triple(savedTitle, savedBook, savedTone)

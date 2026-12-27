@@ -23,8 +23,8 @@ android {
         applicationId = "com.gemini.purplereader"
         minSdk = 25
         targetSdk = 35
-        versionCode = 7
-        versionName = "2.3.1-compose"
+        versionCode = 9
+        versionName = "2.4.1-compose"
 
         ndk {
             abiFilters.add("armeabi-v7a")

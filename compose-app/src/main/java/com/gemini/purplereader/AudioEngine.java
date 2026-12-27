@@ -293,6 +293,23 @@ public final class AudioEngine {
         return out;
     }
 
+    static String lookupCachedToneName(Context ctx, String toneId) {
+        if (toneId == null || toneId.trim().isEmpty()) return "";
+        String target = toneId.trim();
+        try {
+            android.content.SharedPreferences sp = ctx.getSharedPreferences("purple_reader_tones", Context.MODE_PRIVATE);
+            JSONArray saved = new JSONArray(sp.getString("catalog_json", "[]"));
+            for (int i = 0; i < saved.length(); i++) {
+                JSONObject o = saved.optJSONObject(i);
+                if (o == null) continue;
+                if (target.equals(o.optString("id", "").trim())) {
+                    return o.optString("name", "").trim();
+                }
+            }
+        } catch (Throwable ignored) {}
+        return "";
+    }
+
     private static void collectGroup(Object node, String defaultTag, HashSet<String> seen, List<VoiceTone> out) {
         if (!(node instanceof JSONArray)) return;
         JSONArray arr = (JSONArray) node;
@@ -300,9 +317,21 @@ public final class AudioEngine {
             JSONObject o = arr.optJSONObject(i);
             if (o == null) continue;
             String id = o.optString("tone_id", o.optString("id", ""));
-            String name = o.optString("title", o.optString("name", o.optString("tone_name", "")));
-            String desc = o.optString("description", o.optString("sub_title", o.optString("desc", o.optString("badge", o.optString("tag", "")))));
+            String baseName = o.optString("tone_name", "").trim();
+            if (baseName.isEmpty()) baseName = o.optString("name", "").trim();
+            if (baseName.isEmpty()) baseName = o.optString("speaker_name", "").trim();
+            String title = o.optString("title", "").trim();
+            String name;
+            if (!baseName.isEmpty() && !title.isEmpty() && !baseName.equals(title) && !baseName.contains(title)) {
+                name = baseName + title;
+            } else {
+                name = !baseName.isEmpty() ? baseName : title;
+            }
             boolean multi = o.optBoolean("is_multi_tone", false);
+            if ("升级版".equals(name) && multi) {
+                name = "多角色升级版";
+            }
+            String desc = o.optString("description", o.optString("sub_title", o.optString("desc", o.optString("badge", o.optString("tag", "")))));
             if (!id.isEmpty() && !name.isEmpty() && seen.add(id)) {
                 String tag = defaultTag;
                 if (multi) tag = defaultTag + " · 多角色";

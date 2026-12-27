@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -144,26 +146,70 @@ fun BookDetailScreen(
             state = listState,
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF261640), Color.Black),
+                        radius = 360f,
+                    )
+                ),
         ) {
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF2E1E46), Color(0xFF171220))
+                            )
+                        )
+                        .border(1.dp, Color(0x30DFCCFF), RoundedCornerShape(20.dp))
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CoverAvatar(bk.title, ctrl.coverBitmaps[bk.coverUrl], Modifier.size(44.dp, 54.dp))
+                    CoverAvatar(
+                        bk.title,
+                        ctrl.coverBitmaps[bk.coverUrl],
+                        Modifier
+                            .size(48.dp, 62.dp)
+                            .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(10.dp)),
+                    )
                     Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(bk.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            "${ctrl.sourceName(bk.sourceId)} · ${ctrl.catalog.size}$unit" + (if (cached > 0) " · 缓存$cached" else ""),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                        )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(bk.title, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0xFF422C63))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(ctrl.sourceName(bk.sourceId), fontSize = 9.5.sp, color = Color(0xFFEADFFF), maxLines = 1)
+                            }
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0xFF282036))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text("${ctrl.catalog.size}$unit", fontSize = 9.5.sp, color = Color(0xFFC9C0D8), maxLines = 1)
+                            }
+                        }
+                        if (cached > 0) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0xFF1D3A2F))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text("已缓存 $cached $unit", fontSize = 9.5.sp, color = Color(0xFF9EE7C2), maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
@@ -434,6 +480,19 @@ fun NovelReaderScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
             )
         }
+
+        // Top fading edge so scrolled text softens cleanly beneath TimeText
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (ctrl.isRoundWatch) 36.dp else 28.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(bg, bg.copy(alpha = 0.85f), Color.Transparent),
+                    )
+                ),
+        )
 
         AnimatedVisibility(
             visible = menuOpen,
@@ -753,7 +812,7 @@ fun HistoryScreen(
                     FilledTonalButton(
                         onClick = { onOpenBook(h.book, h.idx) },
                         modifier = Modifier.fillMaxWidth(),
-                        icon = { CoverAvatar(h.book.title, null, Modifier.size(30.dp)) },
+                        icon = { CoverAvatar(h.book.title, ctrl.coverBitmaps[h.book.coverUrl], Modifier.size(30.dp)) },
                         label = { Text(h.book.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         secondaryLabel = { Text(h.chTitle.ifBlank { "第${h.idx + 1}章" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )

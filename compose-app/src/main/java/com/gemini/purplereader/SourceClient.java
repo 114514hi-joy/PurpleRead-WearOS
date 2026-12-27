@@ -267,21 +267,37 @@ public final class SourceClient {
     }
 
     static String bookIntro(Context ctx, Models.BookItem book) {
+        return bookMeta(ctx, book)[0];
+    }
+
+    static String[] bookMeta(Context ctx, Models.BookItem book) {
+        String fallbackIntro = book.subtitle.isEmpty() ? "暂无简介，可直接点击开始阅读或加入书架。" : book.subtitle;
+        String fallbackCover = book.coverUrl == null ? "" : book.coverUrl;
         if (Models.SRC_CLASSIC.equals(book.sourceId)) {
-            return "经典文学公版节选，支持离线直读、书签与语音朗读。";
+            return new String[]{"经典文学公版节选，支持离线直读、书签与语音朗读。", fallbackCover};
         }
         if ("local".equals(book.sourceId)) {
-            return "从本机 TXT 文件自动识别分章导入的离线书籍。";
+            return new String[]{"从本机 TXT 文件自动识别分章导入的离线书籍。", fallbackCover};
         }
         try {
             JSONObject root = FqCore.get(ctx, "books/" + checkId(book.id) + "/detail");
             JSONObject d = root.optJSONObject("data");
             if (d == null) d = root;
+            JSONObject info = d.optJSONObject("book_info");
+            String cover = extractCover(d);
+            if (cover.isEmpty() && info != null) cover = extractCover(info);
+            if (cover.isEmpty()) cover = fallbackCover;
+
+            JSONObject meta = info != null ? info : d;
             String abs = clean(d.optString("abstract", ""));
+            if (abs.isEmpty()) abs = clean(meta.optString("abstract", ""));
             if (abs.isEmpty()) abs = clean(d.optString("description", ""));
+            if (abs.isEmpty()) abs = clean(meta.optString("description", ""));
             if (abs.isEmpty()) abs = clean(d.optString("intro", ""));
             String cat = clean(d.optString("category", ""));
+            if (cat.isEmpty()) cat = clean(meta.optString("category", ""));
             String score = d.optString("score", "");
+            if (score.isEmpty()) score = meta.optString("score", "");
             StringBuilder sb = new StringBuilder();
             if (!cat.isEmpty()) sb.append("分类：").append(cat);
             if (!score.isEmpty() && !"0".equals(score)) {
@@ -292,9 +308,18 @@ public final class SourceClient {
                 if (sb.length() > 0) sb.append("\n\n");
                 sb.append(abs.length() > 260 ? abs.substring(0, 260) + "…" : abs);
             }
-            if (sb.length() > 0) return sb.toString();
+            return new String[]{sb.length() > 0 ? sb.toString() : fallbackIntro, cover};
         } catch (Throwable ignored) {}
-        return book.subtitle.isEmpty() ? "暂无简介，可直接点击开始阅读或加入书架。" : book.subtitle;
+        return new String[]{fallbackIntro, fallbackCover};
+    }
+
+    private static String extractCover(JSONObject o) {
+        String[] keys = {"thumb_url", "detail_page_thumb_url", "expand_thumb_url", "cover_url", "cover", "book_cover"};
+        for (String k : keys) {
+            String u = o.optString(k, "");
+            if (isHttpUrl(u)) return u;
+        }
+        return "";
     }
 
     static List<Models.ChapterItem> catalog(Context ctx, Models.BookItem book) throws Exception {
