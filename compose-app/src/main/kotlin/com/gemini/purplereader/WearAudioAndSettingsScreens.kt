@@ -1384,6 +1384,7 @@ fun SettingsScreen(
     ctrl: ReaderController,
     onDownloads: () -> Unit,
     onSources: () -> Unit,
+    onFeedback: () -> Unit,
     onOnboarding: () -> Unit,
     onAbout: () -> Unit,
 ) {
@@ -1499,6 +1500,15 @@ fun SettingsScreen(
             }
             item {
                 FilledTonalButton(onClick = onSources, modifier = Modifier.fillMaxWidth(), label = { Text("书源管理") })
+            }
+            item {
+                FilledTonalButton(
+                    onClick = onFeedback,
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = { Icon(Icons.Rounded.Feedback, null, tint = MaterialTheme.colorScheme.primary) },
+                    label = { Text("问题反馈") },
+                    secondaryLabel = { Text("免登录提交 · 官网看解决进度", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
             }
             item {
                 val upd = ctrl.availableUpdate
@@ -1716,6 +1726,221 @@ fun AboutScreen(ctrl: ReaderController) {
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("保存更新源") },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun FeedbackScreen(ctrl: ReaderController) {
+    val listState = rememberTransformingLazyColumnState()
+    val categories = listOf("Bug 反馈", "功能建议", "书源失效")
+    var selectedCat by remember { mutableStateOf(categories[0]) }
+    var text by remember { mutableStateOf("") }
+
+    ScreenScaffold(scrollState = listState) { contentPadding ->
+        TransformingLazyColumn(
+            state = listState,
+            contentPadding = ctrl.listContentPadding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item { ListHeader { Text("问题反馈", fontWeight = FontWeight.Bold) } }
+            item {
+                Text(
+                    "免登录提交，发布后默认「未解决」，可在个人网站查看进度",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                )
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    categories.forEach { cat ->
+                        val active = selectedCat == cat
+                        val short = cat.removeSuffix(" 反馈")
+                        if (active) {
+                            Button(
+                                onClick = { selectedCat = cat },
+                                modifier = Modifier.weight(1f),
+                                label = {
+                                    Text(
+                                        short,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                },
+                            )
+                        } else {
+                            FilledTonalButton(
+                                onClick = { selectedCat = cat },
+                                modifier = Modifier.weight(1f),
+                                label = {
+                                    Text(
+                                        short,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 66.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(1.dp, Color(0x28DFCCFF), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    if (text.isEmpty()) {
+                        Text(
+                            "输入遇到的问题或建议…",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                    BasicTextField(
+                        value = text,
+                        onValueChange = { if (it.length <= 500) text = it },
+                        textStyle = TextStyle(color = Color.White, fontSize = 12.sp, lineHeight = 16.sp),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            item {
+                Button(
+                    onClick = {
+                        ctrl.submitFeedback(selectedCat, text) {
+                            text = ""
+                        }
+                    },
+                    enabled = !ctrl.feedbackSubmitting,
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = {
+                        if (ctrl.feedbackSubmitting) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.Send, null)
+                        }
+                    },
+                    label = { Text(if (ctrl.feedbackSubmitting) "提交中…" else "提交反馈") },
+                )
+            }
+            if (ctrl.feedbackStatusText.isNotBlank()) {
+                item {
+                    Text(
+                        ctrl.feedbackStatusText,
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ListSubHeader { Text("最近反馈") }
+                    OutlinedButton(
+                        onClick = { ctrl.loadFeedbackList() },
+                        label = { Text("刷新", fontSize = 10.5.sp) },
+                    )
+                }
+            }
+            if (ctrl.feedbackLoading && ctrl.feedbackList.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    }
+                }
+            } else if (ctrl.feedbackList.isEmpty()) {
+                item {
+                    Text(
+                        "暂无记录",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    )
+                }
+            } else {
+                ctrl.feedbackList.forEach { fb ->
+                    val resolved = fb.status.equals("resolved", ignoreCase = true)
+                    item(key = "fb_${fb.id}") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFF1A1522))
+                                .border(1.dp, if (resolved) Color(0x404ADE80) else Color(0x40F59E0B), RoundedCornerShape(16.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    fb.category,
+                                    color = Color(0xFFCBB2FF),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (resolved) Color(0xFF1D3A2F) else Color(0xFF422814))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        if (resolved) "已解决" else "未解决",
+                                        color = if (resolved) Color(0xFF86EFAC) else Color(0xFFFCD34D),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            Text(
+                                fb.content,
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
+                            )
+                            if (fb.reply.isNotBlank()) {
+                                Text(
+                                    "回复：${fb.reply}",
+                                    color = Color(0xFF9EE7C2),
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp,
+                                )
+                            }
+                            if (fb.createdAt.isNotBlank()) {
+                                Text(
+                                    fb.createdAt,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 9.5.sp,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

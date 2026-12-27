@@ -591,6 +591,14 @@ fun OnboardingScreen(
                                 )
                             }
                             item {
+                                TipMicroCard(
+                                    icon = Icons.Rounded.Feedback,
+                                    tint = Color(0xFF9EE7C2),
+                                    badgeBg = Color(0xFF1D3A2F),
+                                    text = "遇到问题？设置 → 问题反馈免登录直达",
+                                )
+                            }
+                            item {
                                 Button(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

@@ -264,9 +264,16 @@ fun PurpleReadWearApp(ctrl: ReaderController) {
                     ctrl = ctrl,
                     onDownloads = { navController.navigate("downloads") },
                     onSources = { navController.navigate("sources") },
+                    onFeedback = {
+                        ctrl.loadFeedbackList()
+                        navController.navigate("feedback")
+                    },
                     onOnboarding = { navController.navigate("onboarding") },
                     onAbout = { navController.navigate("about") },
                 )
+            }
+            composable("feedback") {
+                FeedbackScreen(ctrl = ctrl)
             }
             composable("about") {
                 AboutScreen(ctrl = ctrl)

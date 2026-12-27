@@ -173,6 +173,23 @@ class ReaderController(private val appContext: Context) {
     var updateStatus by mutableStateOf("点击检查线上最新版本")
     var availableUpdate by mutableStateOf<UpdateInfo?>(null)
 
+    // Anonymous Feedback state (Supabase REST)
+    data class FeedbackItem(
+        val id: Long,
+        val category: String,
+        val content: String,
+        val status: String,
+        val reply: String,
+        val createdAt: String,
+    )
+
+    val feedbackList = mutableStateListOf<FeedbackItem>()
+    var feedbackLoading by mutableStateOf(false)
+    var feedbackSubmitting by mutableStateOf(false)
+    var feedbackStatusText by mutableStateOf("")
+    private val sbFeedbackUrl = "https://wdomabasqxjhqskzpmeq.supabase.co/rest/v1/purpleread_feedback"
+    private val sbPublishableKey = "sb_publishable_BwcKH4Pk65p1WpAZB0dTFg_bsgWnCtG"
+
     private var pendingSeekMs = 0
     private var lastAudioProgSaveMs = 0L
     private var resumeToastPending = false
@@ -294,6 +311,122 @@ class ReaderController(private val appContext: Context) {
     fun toggleAutoCheckUpdate(enabled: Boolean) {
         autoCheckUpdate = enabled
         prefs.edit().putBoolean("auto_check_update", enabled).apply()
+    }
+
+    fun loadFeedbackList() {
+        if (feedbackLoading) return
+        if (!isOnline()) {
+            feedbackStatusText = "未联网，暂无法加载历史反馈"
+            return
+        }
+        feedbackLoading = true
+        feedbackStatusText = "正在同步反馈列表…"
+        io.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("$sbFeedbackUrl?select=id,category,content,status,reply,created_at&order=created_at.desc&limit=20")
+                conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 10000
+                conn.readTimeout = 12000
+                conn.setRequestProperty("apikey", sbPublishableKey)
+                conn.setRequestProperty("Authorization", "Bearer $sbPublishableKey")
+                val code = conn.responseCode
+                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "[]"
+                if (code !in 200..299) {
+                    throw IllegalStateException("HTTP $code")
+                }
+                val arr = JSONArray(body)
+                val out = mutableListOf<FeedbackItem>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    out.add(
+                        FeedbackItem(
+                            id = o.optLong("id", 0L),
+                            category = o.optString("category", "Bug 反馈"),
+                            content = o.optString("content", ""),
+                            status = o.optString("status", "open"),
+                            reply = if (o.isNull("reply")) "" else o.optString("reply", ""),
+                            createdAt = o.optString("created_at", "").take(10),
+                        )
+                    )
+                }
+                main.post {
+                    feedbackLoading = false
+                    feedbackList.clear()
+                    feedbackList.addAll(out)
+                    feedbackStatusText = if (out.isEmpty()) "暂无反馈记录" else "共 ${out.size} 条最新反馈"
+                }
+            } catch (e: Throwable) {
+                main.post {
+                    feedbackLoading = false
+                    feedbackStatusText = "加载失败（${e.message ?: "网络异常"}）"
+                }
+            } finally {
+                conn?.disconnect()
+            }
+        }
+    }
+
+    fun submitFeedback(category: String, content: String, onSuccess: () -> Unit) {
+        val trimmed = content.trim()
+        if (trimmed.length < 2) {
+            toast("请至少输入 2 个字")
+            return
+        }
+        if (feedbackSubmitting) return
+        if (!isOnline()) {
+            feedbackStatusText = "手表未联网，请先打开 Wi-Fi"
+            toast(feedbackStatusText)
+            return
+        }
+        feedbackSubmitting = true
+        feedbackStatusText = "正在提交…"
+        io.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                val payload = JSONObject()
+                    .put("category", category)
+                    .put("content", trimmed.take(500))
+                    .put("app_version", AppUpdater.currentVersionName(appContext))
+                    .put("device_model", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim())
+                    .put("status", "open")
+                    .toString()
+                    .toByteArray(Charsets.UTF_8)
+                conn = URL(sbFeedbackUrl).openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 12000
+                conn.readTimeout = 15000
+                conn.setRequestProperty("apikey", sbPublishableKey)
+                conn.setRequestProperty("Authorization", "Bearer $sbPublishableKey")
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setRequestProperty("Prefer", "return=minimal")
+                conn.outputStream.use { it.write(payload) }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                    Log.w("PurpleRead", "feedback POST HTTP $code: $err")
+                    throw IllegalStateException("HTTP $code")
+                }
+                main.post {
+                    feedbackSubmitting = false
+                    feedbackStatusText = "提交成功（默认：未解决）"
+                    toast("反馈已提交（状态：未解决）")
+                    onSuccess()
+                    loadFeedbackList()
+                }
+            } catch (e: Throwable) {
+                main.post {
+                    feedbackSubmitting = false
+                    feedbackStatusText = "提交失败：${e.message ?: "请稍后重试"}"
+                    toast(feedbackStatusText)
+                }
+            } finally {
+                conn?.disconnect()
+            }
+        }
     }
 
     fun checkForUpdate(silent: Boolean = false) {
