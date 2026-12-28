@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.*
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +58,7 @@ fun ResourcesScreen(
     onBookmarks: () -> Unit,
 ) {
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     val shelf = ctrl.store.shelf()
 
     ScreenScaffold(scrollState = listState) { contentPadding ->
@@ -64,11 +67,17 @@ fun ResourcesScreen(
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("资源", fontWeight = FontWeight.Bold) } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("资源", fontWeight = FontWeight.Bold) }
+            }
             item {
                 FilledTonalButton(
                     onClick = onDownloads,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.DownloadDone, null, tint = MaterialTheme.colorScheme.primary) },
                     label = { Text("下载管理") },
                     secondaryLabel = { Text("音频与章节离线缓存") },
@@ -77,14 +86,18 @@ fun ResourcesScreen(
             item {
                 FilledTonalButton(
                     onClick = onSources,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.Extension, null, tint = MaterialTheme.colorScheme.primary) },
                     label = { Text("书源管理") },
                     secondaryLabel = { Text("${ctrl.sourceManager.allSources().size} 个书源") },
                 )
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     FilledTonalButton(
                         onClick = onImportTxt,
                         modifier = Modifier.weight(1f),
@@ -97,7 +110,12 @@ fun ResourcesScreen(
                     )
                 }
             }
-            item { ListSubHeader { Text("我的书架 · ${shelf.size}") } }
+            item {
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("我的书架 · ${shelf.size}") }
+            }
             if (shelf.isEmpty()) {
                 item {
                     Text(
@@ -105,7 +123,7 @@ fun ResourcesScreen(
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(8.dp),
                     )
                 }
             } else {
@@ -113,7 +131,8 @@ fun ResourcesScreen(
                     item {
                         FilledTonalButton(
                             onClick = { onOpenBook(bk) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                            transformation = SurfaceTransformation(spec),
                             icon = { CoverAvatar(bk.title, ctrl.coverBitmaps[bk.coverUrl], Modifier.size(32.dp)) },
                             label = { Text(bk.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             secondaryLabel = { Text(if (bk.isComic) "漫画" else "小说") },
@@ -140,6 +159,7 @@ fun BookDetailScreen(
     else ctrl.store.cachedChapterCount(bk.sourceId, bk.id)
     val unit = if (bk.isComic) "话" else "章"
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
 
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(
@@ -156,65 +176,64 @@ fun BookDetailScreen(
                 ),
         ) {
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF2E1E46), Color(0xFF171220))
-                            )
-                        )
-                        .border(1.dp, Color(0x30DFCCFF), RoundedCornerShape(20.dp))
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Card(
+                    onClick = { onRead(ctrl.chapterIdx) },
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF26193B)),
+                    contentPadding = PaddingValues(10.dp),
                 ) {
-                    CoverAvatar(
-                        bk.title,
-                        ctrl.coverBitmaps[bk.coverUrl],
-                        Modifier
-                            .size(48.dp, 62.dp)
-                            .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(10.dp)),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(bk.title, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Box(
-                                Modifier
-                                    .weight(1f, fill = false)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xFF422C63))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CoverAvatar(
+                            bk.title,
+                            ctrl.coverBitmaps[bk.coverUrl],
+                            Modifier
+                                .size(46.dp, 60.dp)
+                                .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(10.dp)),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(bk.title, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(
-                                    ctrl.sourceName(bk.sourceId),
-                                    fontSize = 9.5.sp,
-                                    color = Color(0xFFEADFFF),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Box(
+                                    Modifier
+                                        .weight(1f, fill = false)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color(0xFF422C63))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        ctrl.sourceName(bk.sourceId),
+                                        fontSize = 9.5.sp,
+                                        color = Color(0xFFEADFFF),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color(0xFF282036))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    Text("${ctrl.catalog.size}$unit", fontSize = 9.5.sp, color = Color(0xFFC9C0D8), maxLines = 1)
+                                }
                             }
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xFF282036))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                Text("${ctrl.catalog.size}$unit", fontSize = 9.5.sp, color = Color(0xFFC9C0D8), maxLines = 1)
-                            }
-                        }
-                        if (cached > 0) {
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xFF1D3A2F))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                Text("已缓存 $cached $unit", fontSize = 9.5.sp, color = Color(0xFF9EE7C2), maxLines = 1)
+                            if (cached > 0) {
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color(0xFF1D3A2F))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    Text("已缓存 $cached $unit", fontSize = 9.5.sp, color = Color(0xFF9EE7C2), maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -223,7 +242,8 @@ fun BookDetailScreen(
             item {
                 Button(
                     onClick = { onRead(ctrl.chapterIdx) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.MenuBook, null) },
                     label = {
                         Text(if (ctrl.chapterIdx > 0) "继续 · 第${ctrl.chapterIdx + 1}$unit" else "开始阅读")
@@ -231,7 +251,10 @@ fun BookDetailScreen(
                 )
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     FilledTonalButton(
                         onClick = {
                             ctrl.store.toggleShelf(bk)
@@ -249,7 +272,10 @@ fun BookDetailScreen(
             }
             if (!bk.isComic) {
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         FilledTonalButton(
                             onClick = onAudio,
                             modifier = Modifier.weight(1f),
@@ -266,7 +292,8 @@ fun BookDetailScreen(
                 item {
                     FilledTonalButton(
                         onClick = onPickDownload,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         icon = { Icon(Icons.Rounded.Download, null) },
                         label = { Text("自选话数下载") },
                     )
@@ -275,23 +302,27 @@ fun BookDetailScreen(
             item {
                 OutlinedButton(
                     onClick = onDownloads,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     label = { Text("下载管理") },
                 )
             }
             if (ctrl.currentIntro.isNotBlank()) {
                 item {
-                    Text(
-                        ctrl.currentIntro,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .padding(12.dp),
-                    )
+                    TitleCard(
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        title = { Text("简介", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) },
+                    ) {
+                        Text(
+                            ctrl.currentIntro,
+                            fontSize = 11.sp,
+                            lineHeight = 15.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -307,6 +338,7 @@ fun CatalogScreen(
     val totalPages = ((ctrl.catalog.size + pageSize - 1) / pageSize).coerceAtLeast(1)
     var page by remember { mutableIntStateOf((ctrl.chapterIdx / pageSize).coerceIn(0, totalPages - 1)) }
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
 
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(
@@ -314,7 +346,12 @@ fun CatalogScreen(
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            item { ListHeader { Text("目录 · ${page + 1}/$totalPages", fontWeight = FontWeight.Bold) } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("目录 · ${page + 1}/$totalPages", fontWeight = FontWeight.Bold) }
+            }
             val from = page * pageSize
             val to = (from + pageSize).coerceAtMost(ctrl.catalog.size)
             for (i in from until to) {
@@ -326,14 +363,16 @@ fun CatalogScreen(
                     if (current) {
                         Button(
                             onClick = { onPickChapter(i) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                            transformation = SurfaceTransformation(spec),
                             label = { Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             secondaryLabel = badge?.let { { Text(it, maxLines = 1) } },
                         )
                     } else {
                         FilledTonalButton(
                             onClick = { onPickChapter(i) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                            transformation = SurfaceTransformation(spec),
                             label = { Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             secondaryLabel = badge?.let { { Text(it, maxLines = 1) } },
                         )
@@ -342,7 +381,10 @@ fun CatalogScreen(
             }
             if (totalPages > 1) {
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         OutlinedButton(
                             onClick = { if (page > 0) page-- },
                             modifier = Modifier.weight(1f),
@@ -385,7 +427,7 @@ fun NovelReaderScreen(
     val hPad = if (ctrl.isRoundWatch) 22.dp else 14.dp
     val vTop = if (ctrl.isRoundWatch) 32.dp else 22.dp
     val vBot = if (ctrl.isRoundWatch) 40.dp else 22.dp
-    val themes = listOf("纯黑", "暗灰", "护眼纸")
+    val themes = listOf("纯黑", "暗灰", "护眼")
 
     LaunchedEffect(bk?.id, ch?.id, ctrl.chapterText) {
         if (ctrl.chapterText.isNotBlank()) {
@@ -541,24 +583,12 @@ fun NovelReaderScreen(
                             label = { Text("A+", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
                         )
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        themes.forEachIndexed { idx, name ->
-                            val active = ctrl.themeIdx == idx
-                            if (active) {
-                                Button(
-                                    onClick = { ctrl.updateTheme(idx) },
-                                    modifier = Modifier.weight(1f),
-                                    label = { Text(name, fontSize = 10.5.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                )
-                            } else {
-                                FilledTonalButton(
-                                    onClick = { ctrl.updateTheme(idx) },
-                                    modifier = Modifier.weight(1f),
-                                    label = { Text(name, fontSize = 10.5.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                )
-                            }
-                        }
-                    }
+                    SegmentedToggleGroup(
+                        options = themes,
+                        selectedIndex = ctrl.themeIdx.coerceIn(0, themes.lastIndex),
+                        onSelect = { ctrl.updateTheme(it) },
+                        height = 38.dp,
+                    )
                     OutlinedButton(
                         onClick = { ctrl.toggleTapToTurn(!ctrl.tapToTurn) },
                         modifier = Modifier.fillMaxWidth(),
@@ -604,22 +634,42 @@ fun ComicReaderScreen(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    val scrollState = rememberScrollState()
     val transformState = rememberTransformableState { zoomChange, panChange, _ ->
         val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
         scale = nextScale
         if (nextScale > 1.01f) {
             val maxX = (boxSize.width * (nextScale - 1f)) / 2f
             val maxY = (boxSize.height * (nextScale - 1f)) / 2f
-            val next = offset + panChange
-            offset = Offset(
-                next.x.coerceIn(-maxX, maxX),
-                next.y.coerceIn(-maxY, maxY),
-            )
+            val nextX = (offset.x + panChange.x).coerceIn(-maxX, maxX)
+            var nextY = offset.y
+            var remY = panChange.y
+            if (remY != 0f) {
+                // First pull any edge overhang back toward center
+                if (remY < 0f && nextY > 0f) {
+                    val used = maxOf(remY, -nextY)
+                    nextY += used
+                    remY -= used
+                } else if (remY > 0f && nextY < 0f) {
+                    val used = minOf(remY, -nextY)
+                    nextY += used
+                    remY -= used
+                }
+                // Then scroll the real chapter list smoothly from top to bottom
+                if (remY != 0f) {
+                    val wantScroll = -remY / nextScale
+                    val consumedScroll = scrollState.dispatchRawDelta(wantScroll)
+                    val unconsumedPan = -(wantScroll - consumedScroll) * nextScale
+                    nextY = (nextY + unconsumedPan).coerceIn(-maxY, maxY)
+                }
+            } else {
+                nextY = nextY.coerceIn(-maxY, maxY)
+            }
+            offset = Offset(nextX, nextY)
         } else {
             offset = Offset.Zero
         }
     }
-    val scrollState = rememberScrollState()
     val bk = ctrl.currentBook
     val ch = ctrl.catalog.getOrNull(ctrl.chapterIdx)
     var pendingRestoreY by remember(bk?.id, ch?.id) { mutableIntStateOf(ctrl.getChapterScroll(bk, ch)) }
@@ -893,6 +943,7 @@ fun HistoryScreen(
 ) {
     val items = ctrl.historyList()
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
 
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(
@@ -900,15 +951,29 @@ fun HistoryScreen(
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("阅读历史", fontWeight = FontWeight.Bold) } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("阅读历史", fontWeight = FontWeight.Bold) }
+            }
             if (items.isEmpty()) {
-                item { Text("暂无记录", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+                item {
+                    Text(
+                        "暂无记录",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    )
+                }
             }
             items.forEach { h ->
                 item {
                     FilledTonalButton(
                         onClick = { onOpenBook(h.book, h.idx) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         icon = { CoverAvatar(h.book.title, ctrl.coverBitmaps[h.book.coverUrl], Modifier.size(30.dp)) },
                         label = { Text(h.book.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         secondaryLabel = { Text(h.chTitle.ifBlank { "第${h.idx + 1}章" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -926,15 +991,29 @@ fun BookmarksScreen(
 ) {
     val bms = ctrl.store.bookmarks(null)
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(
             state = listState,
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("书签", fontWeight = FontWeight.Bold) } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("书签", fontWeight = FontWeight.Bold) }
+            }
             if (bms.isEmpty()) {
-                item { Text("暂无书签", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+                item {
+                    Text(
+                        "暂无书签",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    )
+                }
             }
             bms.forEach { bm ->
                 item {
@@ -942,7 +1021,8 @@ fun BookmarksScreen(
                         onClick = {
                             onJump(Models.BookItem(bm.sourceId, bm.bookId, bm.bookTitle, "", false), bm.chapterIdx)
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         label = { Text(bm.bookTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         secondaryLabel = { Text(bm.chapterTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
@@ -959,13 +1039,19 @@ fun ImportTxtScreen(
 ) {
     val files = remember { ctrl.scanLocalTxtFiles() }
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(
             state = listState,
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("导入 TXT", fontWeight = FontWeight.Bold) } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("导入 TXT", fontWeight = FontWeight.Bold) }
+            }
             if (files.isEmpty()) {
                 item {
                     Text(
@@ -973,7 +1059,7 @@ fun ImportTxtScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(8.dp),
                     )
                 }
             }
@@ -981,7 +1067,8 @@ fun ImportTxtScreen(
                 item {
                     FilledTonalButton(
                         onClick = { ctrl.importTxt(f, onImported) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         label = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         secondaryLabel = { Text("${f.length() / 1024} KB · 点击自动分章") },
                     )

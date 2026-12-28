@@ -742,11 +742,11 @@ class ReaderController(private val appContext: Context) {
         prefs.edit().putBoolean("watch_round", round).apply()
     }
 
-    fun horizontalInsetDp(): Int = if (isRoundWatch) 18 else 8
+    fun horizontalInsetDp(): Int = if (isRoundWatch) 10 else 6
 
-    fun verticalExtraTopDp(): Int = if (isRoundWatch) 10 else 4
+    fun verticalExtraTopDp(): Int = if (isRoundWatch) 4 else 2
 
-    fun verticalExtraBottomDp(): Int = if (isRoundWatch) 28 else 18
+    fun verticalExtraBottomDp(): Int = if (isRoundWatch) 16 else 10
 
     fun toggleTapToTurn(enabled: Boolean) {
         tapToTurn = enabled

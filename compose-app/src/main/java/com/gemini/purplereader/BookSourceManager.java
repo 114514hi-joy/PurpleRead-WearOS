@@ -51,7 +51,8 @@ public final class BookSourceManager {
     }
 
     boolean isEnabled(String id) {
-        return prefs.getBoolean("en_" + id, true);
+        boolean defaultOn = id == null || !id.startsWith("venera_");
+        return prefs.getBoolean("en_" + id, defaultOn);
     }
 
     void setEnabled(String id, boolean enabled) {

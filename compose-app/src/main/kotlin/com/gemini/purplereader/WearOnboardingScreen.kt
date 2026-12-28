@@ -41,41 +41,12 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.*
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import kotlin.math.abs
 
 @Composable
-private fun StepDots(step: Int, total: Int = 4) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-    ) {
-        Spacer(Modifier.weight(1f))
-        repeat(total) { idx ->
-            val active = idx == step
-            val w by animateDpAsState(
-                targetValue = if (active) 20.dp else 6.dp,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "stepDotW",
-            )
-            Box(
-                modifier = Modifier
-                    .height(6.dp)
-                    .width(w)
-                    .clip(CircleShape)
-                    .background(
-                        if (active) MaterialTheme.colorScheme.primary
-                        else if (idx < step) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                        else Color.White.copy(alpha = 0.2f),
-                    ),
-            )
-        }
-        Spacer(Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun BreathingBrandEmblem() {
+private fun BreathingBrandEmblem(compact: Boolean = true) {
     val inf = rememberInfiniteTransition(label = "brandPulse")
     val pulse by inf.animateFloat(
         initialValue = 0.94f,
@@ -86,10 +57,13 @@ private fun BreathingBrandEmblem() {
         ),
         label = "pulseScale",
     )
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(66.dp)) {
+    val outer = if (compact) 36.dp else 52.dp
+    val inner = if (compact) 30.dp else 42.dp
+    val iconSz = if (compact) 16.dp else 21.dp
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(outer)) {
         Box(
             modifier = Modifier
-                .size(64.dp)
+                .size(outer)
                 .scale(pulse)
                 .clip(CircleShape)
                 .background(
@@ -101,7 +75,7 @@ private fun BreathingBrandEmblem() {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(48.dp)
+                .size(inner)
                 .clip(CircleShape)
                 .background(
                     Brush.linearGradient(
@@ -114,7 +88,7 @@ private fun BreathingBrandEmblem() {
                 Icons.Rounded.AutoStories,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(iconSz),
             )
         }
     }
@@ -123,29 +97,29 @@ private fun BreathingBrandEmblem() {
 @Composable
 private fun MorphingWatchPreview(isRound: Boolean) {
     val corner by animateDpAsState(
-        targetValue = if (isRound) 44.dp else 16.dp,
+        targetValue = if (isRound) 26.dp else 11.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.72f),
         label = "watchCorner",
     )
     val w by animateDpAsState(
-        targetValue = if (isRound) 86.dp else 76.dp,
+        targetValue = if (isRound) 50.dp else 44.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "watchW",
     )
     val h by animateDpAsState(
-        targetValue = if (isRound) 86.dp else 92.dp,
+        targetValue = if (isRound) 50.dp else 52.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "watchH",
     )
     val innerPad by animateDpAsState(
-        targetValue = if (isRound) 13.dp else 6.dp,
+        targetValue = if (isRound) 8.dp else 4.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "watchPad",
     )
 
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(3.dp))
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -156,49 +130,48 @@ private fun MorphingWatchPreview(isRound: Boolean) {
                             listOf(Color(0xFF281940), Color(0xFF0E0916))
                         )
                     )
-                    .border(2.dp, Color(0xAADFCCFF), RoundedCornerShape(corner))
-                    .padding(horizontal = innerPad, vertical = 12.dp),
+                    .border(1.6.dp, Color(0xAADFCCFF), RoundedCornerShape(corner))
+                    .padding(horizontal = innerPad, vertical = 7.dp),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.5.dp),
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(0.55f)
-                            .height(3.dp)
+                            .height(2.dp)
                             .clip(CircleShape)
                             .background(Color(0xAAEBDFFF)),
                     )
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(18.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
                             .background(Color(0xFF4B3370)),
                     )
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF2B213C)),
                     )
                     Box(
                         Modifier
                             .fillMaxWidth(0.75f)
-                            .height(9.dp)
-                            .clip(RoundedCornerShape(5.dp))
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
                             .background(Color(0xFF231A31)),
                     )
                 }
             }
-            // Side digital crown nub
             Box(
                 modifier = Modifier
                     .padding(start = 1.dp)
-                    .size(width = 4.dp, height = 18.dp)
+                    .size(width = 3.dp, height = 11.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(Color(0xAADFCCFF)),
             )
@@ -207,20 +180,15 @@ private fun MorphingWatchPreview(isRound: Boolean) {
 }
 
 @Composable
-private fun TipMicroCard(
+private fun OnboardingTipRow(
     icon: ImageVector,
     tint: Color,
     badgeBg: Color,
     text: String,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xCC1B1526))
-            .border(1.dp, Color(0x22DFCCFF), RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -233,10 +201,11 @@ private fun TipMicroCard(
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            text,
+            text = text,
             color = Color(0xFFEBE4F5),
-            fontSize = 11.sp,
-            maxLines = 1,
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -280,211 +249,215 @@ fun OnboardingScreen(
             label = "onboardingStep",
         ) { currentStep ->
             val listState = rememberTransformingLazyColumnState()
+            val spec = rememberTransformationSpec()
 
-            ScreenScaffold(scrollState = listState) { contentPadding ->
+            ScreenScaffold(
+                scrollState = listState,
+                edgeButton = {
+                    when (currentStep) {
+                        0 -> EdgeButton(
+                            onClick = { goStep(1) },
+                            buttonSize = EdgeButtonSize.Small,
+                        ) {
+                            Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("同意并开启", fontSize = 12.sp, maxLines = 1)
+                        }
+                        1 -> EdgeButton(
+                            onClick = { goStep(2) },
+                            buttonSize = EdgeButtonSize.Small,
+                        ) {
+                            Text("下一步", fontSize = 12.sp, maxLines = 1)
+                            Spacer(Modifier.width(3.dp))
+                            Icon(Icons.Rounded.ArrowForward, null, modifier = Modifier.size(15.dp))
+                        }
+                        2 -> EdgeButton(
+                            onClick = { goStep(3) },
+                            buttonSize = EdgeButtonSize.Small,
+                        ) {
+                            Text("下一步", fontSize = 12.sp, maxLines = 1)
+                            Spacer(Modifier.width(3.dp))
+                            Icon(Icons.Rounded.ArrowForward, null, modifier = Modifier.size(15.dp))
+                        }
+                        else -> EdgeButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onFinish()
+                            },
+                            buttonSize = EdgeButtonSize.Medium,
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("开启阅读", maxLines = 1)
+                        }
+                    }
+                },
+            ) { contentPadding ->
                 TransformingLazyColumn(
                     state = listState,
-                    contentPadding = ctrl.listContentPadding(contentPadding),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = if (currentStep in 0..2) {
+                        PaddingValues(
+                            top = contentPadding.calculateTopPadding(),
+                            bottom = contentPadding.calculateBottomPadding(),
+                            start = ctrl.horizontalInsetDp().dp,
+                            end = ctrl.horizontalInsetDp().dp,
+                        )
+                    } else {
+                        ctrl.listContentPadding(contentPadding, hasEdgeButton = true)
+                    },
+                    verticalArrangement = Arrangement.spacedBy(if (currentStep in 0..2) 3.dp else 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .wearItemTransform(this, spec)
+                                .padding(vertical = 1.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LinearProgressIndicator(
+                                progress = { (currentStep + 1) / 4f },
+                                modifier = Modifier
+                                    .fillMaxWidth(0.42f)
+                                    .height(3.5.dp),
+                            )
+                        }
+                    }
+
                     when (currentStep) {
                         0 -> {
-                            item { StepDots(0) }
-                            item {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    BreathingBrandEmblem()
-                                    Text(
-                                        "紫阅阅读",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp,
-                                    )
-                                    Text(
-                                        "手表上的小说 · 漫画 · 听书",
-                                        color = Color(0xFFCBB2FF),
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                            }
-                            item {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Color(0xCC1B1526))
-                                        .border(1.dp, Color(0x28DFCCFF), RoundedCornerShape(16.dp))
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        "用户协议与免责声明",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.5.sp,
-                                    )
-                                    Text(
-                                        "仅本地存储阅读进度与缓存，不收集隐私；书源内容归原站点所有，仅限个人学习与阅读使用。",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 10.5.sp,
-                                        lineHeight = 14.5.sp,
-                                    )
-                                }
-                            }
-                            item {
-                                Button(
-                                    onClick = { goStep(1) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    icon = { Icon(Icons.Rounded.CheckCircle, null) },
-                                    label = {
-                                        Text("同意并开启", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                                    },
-                                )
-                            }
-                            item {
-                                OutlinedButton(
-                                    onClick = onDecline,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = {
-                                        Text(
-                                            if (ctrl.onboarded) "取消返回" else "不同意并退出",
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    },
-                                )
-                            }
-                        }
-
-                        1 -> {
-                            item { StepDots(1) }
-                            item {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Text(
-                                        "选择表盘形态",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                    )
-                                    Text(
-                                        "系统识别：${if (ctrl.detectedRoundWatch) "圆形" else "方形"} · 边距即时生效",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 10.5.sp,
-                                    )
-                                }
-                            }
-                            item { MorphingWatchPreview(isRound = ctrl.isRoundWatch) }
                             item {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .wearItemTransform(this, spec)
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
                                 ) {
-                                    if (!ctrl.isRoundWatch) {
-                                        Button(
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                ctrl.updateWatchShape(false)
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            label = { Text("方形表盘", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                                    BreathingBrandEmblem(compact = true)
+                                    Spacer(Modifier.width(7.dp))
+                                    Column {
+                                        Text(
+                                            "紫阅阅读",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
                                         )
-                                        FilledTonalButton(
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                ctrl.updateWatchShape(true)
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            label = { Text("圆形表盘", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                        )
-                                    } else {
-                                        FilledTonalButton(
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                ctrl.updateWatchShape(false)
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            label = { Text("方形表盘", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                        )
-                                        Button(
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                ctrl.updateWatchShape(true)
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            label = { Text("圆形表盘", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                                        Text(
+                                            "小说 · 漫画 · 听书",
+                                            color = Color(0xFFCBB2FF),
+                                            fontSize = 10.sp,
                                         )
                                     }
                                 }
                             }
                             item {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(
-                                        onClick = { goStep(0) },
-                                        modifier = Modifier.weight(1f),
-                                        label = { Text("上一步", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                                TitleCard(
+                                    onClick = {},
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .transformedHeight(this, spec),
+                                    transformation = SurfaceTransformation(spec),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xCC1F172D)),
+                                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp),
+                                    title = {
+                                        Text(
+                                            "用户协议与免责声明",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                        )
+                                    },
+                                ) {
+                                    Text(
+                                        "仅本地存储缓存，不收集隐私；书源归原站所有，限个人学习阅读。",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 10.sp,
+                                        lineHeight = 13.sp,
                                     )
-                                    Button(
-                                        onClick = { goStep(2) },
-                                        modifier = Modifier.weight(1f),
-                                        label = { Text("下一步", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                                }
+                            }
+                            item {
+                                TextButton(
+                                    onClick = onDecline,
+                                    modifier = Modifier
+                                        .height(26.dp)
+                                        .wearItemTransform(this, spec),
+                                ) {
+                                    Text(
+                                        if (ctrl.onboarded) "取消返回" else "暂不开启",
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+
+                        1 -> {
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .wearItemTransform(this, spec),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        "表盘形态 · 识别为${if (ctrl.detectedRoundWatch) "圆形" else "方形"}",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            item {
+                                Box(modifier = Modifier.wearItemTransform(this, spec)) {
+                                    MorphingWatchPreview(isRound = ctrl.isRoundWatch)
+                                }
+                            }
+                            item {
+                                SegmentedToggleGroup(
+                                    options = listOf("方形", "圆形"),
+                                    selectedIndex = if (ctrl.isRoundWatch) 1 else 0,
+                                    onSelect = { idx ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        ctrl.updateWatchShape(idx == 1)
+                                    },
+                                    modifier = Modifier.wearItemTransform(this, spec),
+                                    height = 36.dp,
+                                )
+                            }
+                            item {
+                                TextButton(
+                                    onClick = { goStep(0) },
+                                    modifier = Modifier
+                                        .height(24.dp)
+                                        .wearItemTransform(this, spec),
+                                ) {
+                                    Text(
+                                        "‹ 上一步",
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
 
                         2 -> {
-                            item { StepDots(2) }
                             item {
                                 Text(
-                                    "调节界面缩放",
+                                    "界面缩放 · ${(ctrl.uiScale * 100).toInt()}%",
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
+                                    fontSize = 12.5.sp,
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            item {
-                                // Live miniature PurpleRead book card preview
-                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(Color(0xFF33204E), Color(0xFF191324))
-                                            )
-                                        )
-                                        .border(1.dp, Color(0x38DFCCFF), RoundedCornerShape(18.dp))
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    CoverAvatar("紫", null, Modifier.size(34.dp, 42.dp))
-                                    Spacer(Modifier.width(9.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            "紫阅阅读 · 实时预览",
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.5.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            "当前缩放 ${(ctrl.uiScale * 100).toInt()}% · 所见即所得",
-                                            color = Color(0xFFCBB2FF),
-                                            fontSize = 10.5.sp,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
+                                        .wearItemTransform(this, spec),
+                                )
                             }
                             item {
                                 Slider(
@@ -492,130 +465,110 @@ fun OnboardingScreen(
                                     onValueChange = { ctrl.updateUiScale(it) },
                                     valueRange = 0.75f..1.35f,
                                     steps = 11,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(40.dp)
+                                        .wearItemTransform(this, spec),
                                 )
                             }
                             item {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    listOf(0.85f to "85%", 1.0f to "100%", 1.15f to "115%").forEach { (preset, label) ->
-                                        val active = abs(ctrl.uiScale - preset) < 0.03f
-                                        if (active) {
-                                            Button(
-                                                onClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    ctrl.updateUiScale(preset)
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                                label = { Text(label, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                            )
-                                        } else {
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    ctrl.updateUiScale(preset)
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                                label = { Text(label, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                            )
-                                        }
-                                    }
-                                }
+                                val presets = listOf(0.85f, 1.0f, 1.15f)
+                                val activeIdx = presets.indexOfFirst { abs(ctrl.uiScale - it) < 0.03f }
+                                SegmentedToggleGroup(
+                                    options = listOf("85%", "100%", "115%"),
+                                    selectedIndex = activeIdx,
+                                    onSelect = { idx ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        ctrl.updateUiScale(presets[idx])
+                                    },
+                                    modifier = Modifier.wearItemTransform(this, spec),
+                                    height = 36.dp,
+                                )
                             }
                             item {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(
-                                        onClick = { goStep(1) },
-                                        modifier = Modifier.weight(1f),
-                                        label = { Text("上一步", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                    )
-                                    Button(
-                                        onClick = { goStep(3) },
-                                        modifier = Modifier.weight(1f),
-                                        label = { Text("下一步", maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                                TextButton(
+                                    onClick = { goStep(1) },
+                                    modifier = Modifier
+                                        .height(24.dp)
+                                        .wearItemTransform(this, spec),
+                                ) {
+                                    Text(
+                                        "‹ 上一步",
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
 
                         else -> {
-                            item { StepDots(3) }
                             item {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ListHeader(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .transformedHeight(this, spec),
+                                    transformation = SurfaceTransformation(spec),
                                 ) {
-                                    Text(
-                                        "准备就绪",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp,
-                                    )
-                                    Text(
-                                        "${if (ctrl.isRoundWatch) "圆形" else "方形"}表盘 · 缩放 ${(ctrl.uiScale * 100).toInt()}%",
-                                        color = Color(0xFFCBB2FF),
-                                        fontSize = 11.sp,
-                                    )
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            "准备就绪",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
+                                        )
+                                        Text(
+                                            "${if (ctrl.isRoundWatch) "圆形" else "方形"}表盘 · ${(ctrl.uiScale * 100).toInt()}%",
+                                            color = Color(0xFFCBB2FF),
+                                            fontSize = 10.5.sp,
+                                        )
+                                    }
                                 }
                             }
-                            item {
-                                TipMicroCard(
-                                    icon = Icons.Rounded.TouchApp,
-                                    tint = Color(0xFFCBB2FF),
-                                    badgeBg = Color(0xFF352452),
-                                    text = "正文轻点翻页 · 长按调字号/主题",
-                                )
-                            }
-                            item {
-                                TipMicroCard(
-                                    icon = Icons.Rounded.Headphones,
-                                    tint = Color(0xFF9CE2FF),
-                                    badgeBg = Color(0xFF1A3647),
-                                    text = "息屏后台听书 · 睡前定时关闭",
-                                )
-                            }
-                            item {
-                                TipMicroCard(
-                                    icon = Icons.Rounded.ZoomIn,
-                                    tint = Color(0xFFFFB2C8),
-                                    badgeBg = Color(0xFF4A2033),
-                                    text = "漫画双指缩放 · 双端断点记忆",
-                                )
-                            }
-                            item {
-                                TipMicroCard(
-                                    icon = Icons.Rounded.ChevronRight,
-                                    tint = Color(0xFFFFD89C),
-                                    badgeBg = Color(0xFF42311A),
-                                    text = "右滑边缘返回 · 表冠顺滑滚动",
-                                )
-                            }
-                            item {
-                                TipMicroCard(
-                                    icon = Icons.Rounded.Feedback,
-                                    tint = Color(0xFF9EE7C2),
-                                    badgeBg = Color(0xFF1D3A2F),
-                                    text = "遇到问题？设置 → 问题反馈免登录直达",
-                                )
-                            }
-                            item {
-                                Button(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onFinish()
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-                                    label = {
-                                        Text("开启阅读之旅", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                                    },
-                                )
+                            val tips = listOf(
+                                Triple(Icons.Rounded.TouchApp, Color(0xFFCBB2FF) to Color(0xFF352452), "正文轻点翻页 · 长按调字号与主题"),
+                                Triple(Icons.Rounded.Headphones, Color(0xFF9CE2FF) to Color(0xFF1A3647), "息屏后台听书 · 睡前定时关闭"),
+                                Triple(Icons.Rounded.ZoomIn, Color(0xFFFFB2C8) to Color(0xFF4A2033), "漫画双指缩放 · 双端断点记忆"),
+                                Triple(Icons.Rounded.ChevronRight, Color(0xFFFFD89C) to Color(0xFF42311A), "右滑边缘返回 · 表冠顺滑滚动"),
+                                Triple(Icons.Rounded.Feedback, Color(0xFF9EE7C2) to Color(0xFF1D3A2F), "设置 → 问题反馈，免登录直达官网"),
+                            )
+                            tips.forEach { (icon, colors, desc) ->
+                                item {
+                                    Card(
+                                        onClick = {},
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .transformedHeight(this, spec),
+                                        transformation = SurfaceTransformation(spec),
+                                        colors = CardDefaults.cardColors(containerColor = Color(0xCC1B1526)),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    ) {
+                                        OnboardingTipRow(
+                                            icon = icon,
+                                            tint = colors.first,
+                                            badgeBg = colors.second,
+                                            text = desc,
+                                        )
+                                    }
+                                }
                             }
                             item {
                                 OutlinedButton(
                                     onClick = { goStep(2) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("上一步", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.65f)
+                                        .transformedHeight(this, spec),
+                                    transformation = SurfaceTransformation(spec),
+                                    label = {
+                                        Text(
+                                            "上一步",
+                                            fontSize = 11.sp,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    },
                                 )
                             }
                         }

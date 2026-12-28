@@ -41,14 +41,19 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.*
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 
-internal fun ReaderController.listContentPadding(base: PaddingValues): PaddingValues =
+internal fun ReaderController.listContentPadding(
+    base: PaddingValues,
+    hasEdgeButton: Boolean = false,
+): PaddingValues =
     PaddingValues(
         top = base.calculateTopPadding() + verticalExtraTopDp().dp,
-        bottom = base.calculateBottomPadding() + verticalExtraBottomDp().dp,
+        bottom = if (hasEdgeButton) base.calculateBottomPadding() else base.calculateBottomPadding() + verticalExtraBottomDp().dp,
         start = horizontalInsetDp().dp,
         end = horizontalInsetDp().dp,
     )
@@ -268,6 +273,7 @@ fun PurpleReadWearApp(ctrl: ReaderController) {
                         ctrl.loadFeedbackList()
                         navController.navigate("feedback")
                     },
+                    onDonate = { navController.navigate("donate") },
                     onOnboarding = { navController.navigate("onboarding") },
                     onAbout = { navController.navigate("about") },
                 )
@@ -275,79 +281,64 @@ fun PurpleReadWearApp(ctrl: ReaderController) {
             composable("feedback") {
                 FeedbackScreen(ctrl = ctrl)
             }
+            composable("donate") {
+                DonateScreen(ctrl = ctrl)
+            }
             composable("about") {
                 AboutScreen(ctrl = ctrl)
             }
         }
 
-        // Global animated loading / error overlay
+        // Official Wear M3 AlertDialog for errors
+        AlertDialog(
+            visible = ctrl.errorMessage != null,
+            onDismissRequest = { ctrl.errorMessage = null },
+            icon = {
+                Icon(
+                    Icons.Rounded.WifiOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            title = { Text("提示", textAlign = TextAlign.Center) },
+            text = { Text(ctrl.errorMessage ?: "", textAlign = TextAlign.Center) },
+            edgeButton = {
+                AlertDialogDefaults.EdgeButton(
+                    onClick = { ctrl.errorMessage = null },
+                ) {
+                    Text("知道了")
+                }
+            },
+        )
+
+        // Global animated loading overlay
         AnimatedVisibility(
-            visible = ctrl.loadingMessage != null || ctrl.errorMessage != null,
+            visible = ctrl.loadingMessage != null && ctrl.errorMessage == null,
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
             exit = fadeOut() + scaleOut(targetScale = 0.95f),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.96f))
+                    .background(Color.Black.copy(alpha = 0.94f))
                     .clickable(enabled = true) {}
                     .padding(if (ctrl.isRoundWatch) 24.dp else 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                val err = ctrl.errorMessage
-                if (err != null) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(horizontal = 14.dp, vertical = 16.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.WifiOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        Text(
-                            err,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Button(
-                            onClick = { ctrl.errorMessage = null },
-                            modifier = Modifier.fillMaxWidth(0.85f),
-                            label = {
-                                Text(
-                                    "知道了",
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            },
-                        )
-                    }
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(36.dp),
-                        )
-                        Text(
-                            ctrl.loadingMessage ?: "",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                        )
-                    }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(36.dp),
+                    )
+                    Text(
+                        ctrl.loadingMessage ?: "",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                    )
                 }
             }
         }
@@ -398,27 +389,26 @@ private fun HomeTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF1A1522))
-            .border(1.dp, Color(0x22DFCCFF), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+    Card(
+        onClick = onClick,
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1522)),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(badgeBg),
-        ) {
-            Icon(icon, contentDescription = title, tint = iconTint, modifier = Modifier.size(16.dp))
-        }
-        Column {
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1)
-            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(badgeBg),
+            ) {
+                Icon(icon, contentDescription = title, tint = iconTint, modifier = Modifier.size(15.dp))
+            }
+            Column {
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1)
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -436,6 +426,7 @@ private fun HomeScreen(
     onAbout: () -> Unit,
 ) {
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     val lastRead = ctrl.lastReadingBook()
     val lastAudio = ctrl.lastAudioBook()
 
@@ -454,7 +445,12 @@ private fun HomeScreen(
                 ),
         ) {
             item {
-                ListHeader(modifier = Modifier.fillMaxWidth()) {
+                ListHeader(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) {
                     Text("紫阅阅读", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
             }
@@ -463,7 +459,10 @@ private fun HomeScreen(
                 item {
                     Button(
                         onClick = onAbout,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         icon = { Icon(Icons.Rounded.SystemUpdate, null) },
                         label = { Text("发现新版本 v${upd.versionName}") },
                         secondaryLabel = { Text("点击前往关于页更新") },
@@ -472,77 +471,72 @@ private fun HomeScreen(
             }
             if (lastRead != null) {
                 item {
-                    Column(
+                    Card(
+                        onClick = { onOpenBook(lastRead.first, lastRead.second, false) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF33204E), Color(0xFF191324))
-                                )
-                            )
-                            .border(1.dp, Color(0x38DFCCFF), RoundedCornerShape(22.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF281B3D)),
+                        contentPadding = PaddingValues(10.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenBook(lastRead.first, lastRead.second, false) },
-                        ) {
-                            CoverAvatar(
-                                lastRead.first.title,
-                                ctrl.coverBitmaps[lastRead.first.coverUrl],
-                                Modifier.size(40.dp, 50.dp),
-                            )
-                            Spacer(Modifier.width(9.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                CoverAvatar(
                                     lastRead.first.title,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    ctrl.coverBitmaps[lastRead.first.coverUrl],
+                                    Modifier.size(38.dp, 48.dp),
                                 )
-                                Text(
-                                    lastRead.third.ifBlank { "第${lastRead.second + 1}章" },
-                                    color = Color(0xFFCBB2FF),
-                                    fontSize = 10.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Button(
-                                onClick = { onOpenBook(lastRead.first, lastRead.second, false) },
-                                modifier = Modifier.weight(1f),
-                                label = {
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
                                     Text(
-                                        "继续阅读",
+                                        lastRead.first.title,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
                                         maxLines = 1,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                },
-                            )
-                            if (!lastRead.first.isComic) {
-                                FilledTonalIconButton(
-                                    onClick = { onOpenBook(lastRead.first, lastRead.second, true) },
-                                    modifier = Modifier.size(42.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Headphones,
-                                        contentDescription = "听书",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp),
+                                    Text(
+                                        lastRead.third.ifBlank { "第${lastRead.second + 1}章" },
+                                        color = Color(0xFFCBB2FF),
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                }
+                            }
+                            ButtonGroup(
+                                modifier = Modifier.fillMaxWidth(),
+                                spacing = 6.dp,
+                            ) {
+                                Button(
+                                    onClick = { onOpenBook(lastRead.first, lastRead.second, false) },
+                                    modifier = Modifier.weight(1f),
+                                    label = {
+                                        Text(
+                                            "继续阅读",
+                                            maxLines = 1,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    },
+                                )
+                                if (!lastRead.first.isComic) {
+                                    FilledTonalIconButton(
+                                        onClick = { onOpenBook(lastRead.first, lastRead.second, true) },
+                                        modifier = Modifier.size(42.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Headphones,
+                                            contentDescription = "听书",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -550,27 +544,28 @@ private fun HomeScreen(
                 }
             } else {
                 item {
-                    Column(
+                    Card(
+                        onClick = onDiscover,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF33204E), Color(0xFF191324))
-                                )
-                            )
-                            .border(1.dp, Color(0x38DFCCFF), RoundedCornerShape(22.dp))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF281B3D)),
+                        contentPadding = PaddingValues(12.dp),
                     ) {
-                        Text("开启你的第一本书", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                        Button(
-                            onClick = onDiscover,
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.fillMaxWidth(),
-                            icon = { Icon(Icons.Rounded.Explore, null) },
-                            label = { Text("去发现找书") },
-                        )
+                        ) {
+                            Text("开启你的第一本书", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                            Button(
+                                onClick = onDiscover,
+                                modifier = Modifier.fillMaxWidth(),
+                                icon = { Icon(Icons.Rounded.Explore, null) },
+                                label = { Text("去发现找书") },
+                            )
+                        }
                     }
                 }
             }
@@ -578,16 +573,24 @@ private fun HomeScreen(
                 item {
                     FilledTonalButton(
                         onClick = { onOpenBook(lastAudio.first, lastAudio.second, true) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         icon = { Icon(Icons.Rounded.Headphones, null, tint = MaterialTheme.colorScheme.primary) },
                         label = { Text("继续听书 · ${lastAudio.first.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         secondaryLabel = { Text(lastAudio.third.ifBlank { "第${lastAudio.second + 1}章" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
                 }
             }
-            // 2x2 Tinted Bento Grid
+            // 2x2 Tinted Bento Grid using Wear M3 Card
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     HomeTile(
                         title = "发现",
                         subtitle = "书源推荐",
@@ -609,7 +612,12 @@ private fun HomeScreen(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     HomeTile(
                         title = "搜索",
                         subtitle = "全源搜书",
@@ -630,9 +638,14 @@ private fun HomeScreen(
                     )
                 }
             }
-            // Bottom 2-column utility row
+            // Bottom ButtonGroup utility row
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ButtonGroup(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wearItemTransform(this, spec),
+                    spacing = 6.dp,
+                ) {
                     FilledTonalButton(
                         onClick = onHistory,
                         modifier = Modifier.weight(1f),
@@ -657,6 +670,7 @@ private fun DiscoverScreen(
     onOpenBook: (Models.BookItem) -> Unit,
 ) {
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     val cats = if (ctrl.discoverComic) {
         listOf("全部推荐", "热血", "玄幻", "冒险", "恋爱", "校园", "悬疑", "搞笑")
     } else {
@@ -671,50 +685,33 @@ private fun DiscoverScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item {
-                ListHeader { Text("发现", fontWeight = FontWeight.Bold) }
+                ListHeader(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("发现", fontWeight = FontWeight.Bold) }
             }
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (!ctrl.discoverComic) {
-                        Button(
-                            onClick = {},
-                            modifier = Modifier.weight(1f),
-                            label = { Text("小说", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                        )
-                        FilledTonalButton(
-                            onClick = {
-                                ctrl.discoverComic = true
-                                ctrl.discoverCategory = "全部推荐"
-                                ctrl.loadDiscover(force = true)
-                            },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("漫画", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                        )
-                    } else {
-                        FilledTonalButton(
-                            onClick = {
-                                ctrl.discoverComic = false
-                                ctrl.discoverCategory = "全部推荐"
-                                ctrl.loadDiscover(force = true)
-                            },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("小说", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                        )
-                        Button(
-                            onClick = {},
-                            modifier = Modifier.weight(1f),
-                            label = { Text("漫画", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                        )
-                    }
-                }
+                SegmentedToggleGroup(
+                    options = listOf("小说", "漫画"),
+                    selectedIndex = if (ctrl.discoverComic) 1 else 0,
+                    onSelect = { idx ->
+                        val wantComic = idx == 1
+                        if (wantComic != ctrl.discoverComic) {
+                            ctrl.discoverComic = wantComic
+                            ctrl.discoverCategory = "全部推荐"
+                            ctrl.loadDiscover(force = true)
+                        }
+                    },
+                    modifier = Modifier.wearItemTransform(this, spec),
+                )
             }
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .wearItemTransform(this, spec)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -745,7 +742,9 @@ private fun DiscoverScreen(
             }
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wearItemTransform(this, spec),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
@@ -765,7 +764,10 @@ private fun DiscoverScreen(
                 item {
                     FilledTonalButton(
                         onClick = { ctrl.loadDiscover(force = true) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         icon = { Icon(Icons.Rounded.Refresh, null) },
                         label = { Text("重试加载") },
                         secondaryLabel = { Text("请先开启手表 Wi-Fi") },
@@ -774,7 +776,12 @@ private fun DiscoverScreen(
             }
             ctrl.discoverGroups.forEach { (sourceName, books) ->
                 item {
-                    ListSubHeader {
+                    ListSubHeader(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                    ) {
                         Text("$sourceName · ${books.size}", color = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -782,7 +789,10 @@ private fun DiscoverScreen(
                     item {
                         FilledTonalButton(
                             onClick = { onOpenBook(bk) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .transformedHeight(this, spec),
+                            transformation = SurfaceTransformation(spec),
                             icon = {
                                 CoverAvatar(
                                     bk.title,
@@ -811,6 +821,7 @@ private fun SearchScreen(
     onOpenBook: (Models.BookItem) -> Unit,
 ) {
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     var input by remember { mutableStateOf(ctrl.searchQuery) }
 
     ScreenScaffold(scrollState = listState) { contentPadding ->
@@ -820,12 +831,20 @@ private fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item {
-                ListHeader { Text("搜索", fontWeight = FontWeight.Bold) }
+                ListHeader(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("搜索", fontWeight = FontWeight.Bold) }
             }
             item {
                 FilledTonalButton(
                     onClick = onPickSource,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.Tune, null) },
                     label = { Text("书源：${ctrl.sourceName(ctrl.selectedSourceId)}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
@@ -834,6 +853,7 @@ private fun SearchScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .wearItemTransform(this, spec)
                         .clip(RoundedCornerShape(22.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -856,21 +876,35 @@ private fun SearchScreen(
             item {
                 Button(
                     onClick = { ctrl.performSearch(input, 0) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.Search, null) },
                     label = { Text(if (ctrl.searchLoading) "搜索中…" else "开始搜索") },
                 )
             }
             ctrl.searchError?.let { err ->
                 item {
-                    Text(err, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        err,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wearItemTransform(this, spec),
+                    )
                 }
             }
             ctrl.searchResults.forEach { bk ->
                 item {
                     FilledTonalButton(
                         onClick = { onOpenBook(bk) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         icon = { CoverAvatar(bk.title, ctrl.coverBitmaps[bk.coverUrl], Modifier.size(34.dp)) },
                         label = { Text(bk.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         secondaryLabel = if (bk.subtitle.isNotBlank()) {
@@ -883,7 +917,10 @@ private fun SearchScreen(
                 item {
                     OutlinedButton(
                         onClick = { ctrl.performSearch(ctrl.searchQuery, ctrl.searchNextOffset) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         label = { Text("加载更多") },
                     )
                 }

@@ -2,6 +2,7 @@ package com.gemini.purplereader
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.*
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import java.io.File
 
 private fun fmtMs(ms: Int): String {
@@ -49,6 +54,7 @@ fun AudioPlayerScreen(
     val isFq = bk != null && (bk.sourceId == Models.SRC_FQ_NOVEL || bk.sourceId == Models.SRC_FQ_MANGA)
     val ch = ctrl.catalog.getOrNull(ctrl.chapterIdx)
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     val speeds = listOf(0.8f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
     val isDownloaded = bk != null && ch != null && ctrl.isToneDownloaded(bk, ch, ctrl.selectedToneId)
     val pct = if (ctrl.audioDurMs > 0) (ctrl.audioPosMs.toFloat() / ctrl.audioDurMs).coerceIn(0f, 1f) else 0f
@@ -224,7 +230,12 @@ fun AudioPlayerScreen(
 
             // === Below the fold: Seeking, Batch Download, Speed Grid, TTS ===
             if (ctrl.audioDurMs > 0) {
-                item { ListSubHeader { Text("进度拖动 · ${fmtMs(ctrl.audioPosMs)} / ${fmtMs(ctrl.audioDurMs)}") } }
+                item {
+                    ListSubHeader(
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                    ) { Text("进度拖动 · ${fmtMs(ctrl.audioPosMs)} / ${fmtMs(ctrl.audioDurMs)}") }
+                }
                 item {
                     val dur = ctrl.audioDurMs.toFloat().coerceAtLeast(1f)
                     Slider(
@@ -232,11 +243,14 @@ fun AudioPlayerScreen(
                         onValueChange = { ctrl.audio.seekTo(it.toInt()) },
                         valueRange = 0f..dur,
                         steps = 20,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
                     )
                 }
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         OutlinedButton(
                             onClick = { ctrl.audio.seekTo((ctrl.audioPosMs - 15000).coerceAtLeast(0)) },
                             modifier = Modifier.weight(1f),
@@ -252,11 +266,17 @@ fun AudioPlayerScreen(
             }
 
             if (isFq && ch != null) {
-                item { ListSubHeader { Text("音色：${ctrl.selectedToneName}") } }
+                item {
+                    ListSubHeader(
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                    ) { Text("音色：${ctrl.selectedToneName}") }
+                }
                 item {
                     FilledTonalButton(
                         onClick = onPickChapters,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         icon = { Icon(Icons.Rounded.PlaylistAddCheck, null) },
                         label = { Text("自选章节下载音频") },
                     )
@@ -265,23 +285,34 @@ fun AudioPlayerScreen(
             item {
                 FilledTonalButton(
                     onClick = onCatalog,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.FormatListBulleted, null) },
-                    label = { Text("章节目录（查看已听/进度）", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text("章节目录", maxLines = 1) },
+                    secondaryLabel = { Text("查看已听与阅读进度", maxLines = 1) },
                 )
             }
 
             item {
-                ListSubHeader { Text("定时关闭 · ${ctrl.sleepTimerLabel()}", color = MaterialTheme.colorScheme.primary) }
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("定时关闭 · ${ctrl.sleepTimerLabel()}", color = MaterialTheme.colorScheme.primary) }
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     SleepChip(ctrl, 0, "关闭", Modifier.weight(1f))
                     SleepChip(ctrl, -1, "播完本章", Modifier.weight(1f))
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
                     SleepChip(ctrl, 15, "15分", Modifier.weight(1f))
                     SleepChip(ctrl, 30, "30分", Modifier.weight(1f))
                     SleepChip(ctrl, 60, "60分", Modifier.weight(1f))
@@ -289,20 +320,31 @@ fun AudioPlayerScreen(
             }
 
             item {
-                ListSubHeader { Text("倍速 · ${ctrl.fmtSpeed(ctrl.audioSpeed)}", color = MaterialTheme.colorScheme.primary) }
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("倍速 · ${ctrl.fmtSpeed(ctrl.audioSpeed)}", color = MaterialTheme.colorScheme.primary) }
             }
             for (rowIdx in speeds.indices step 2) {
                 val s1 = speeds[rowIdx]
                 val s2 = speeds[rowIdx + 1]
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         SpeedChip(ctrl, s1, Modifier.weight(1f))
                         SpeedChip(ctrl, s2, Modifier.weight(1f))
                     }
                 }
             }
 
-            item { ListSubHeader { Text("系统 TTS（离线通用）") } }
+            item {
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("系统 TTS（离线通用）") }
+            }
             item {
                 FilledTonalButton(
                     onClick = {
@@ -313,7 +355,8 @@ fun AudioPlayerScreen(
                             ctrl.speech.toggle()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(if (ctrl.ttsPlaying) Icons.Rounded.Pause else Icons.Rounded.RecordVoiceOver, null) },
                     label = { Text(if (ctrl.ttsPlaying) "暂停系统朗读" else "系统 TTS 朗读") },
                     secondaryLabel = { Text(ctrl.ttsStatus, maxLines = 1) },
@@ -322,7 +365,8 @@ fun AudioPlayerScreen(
             item {
                 OutlinedButton(
                     onClick = onDownloads,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     label = { Text("已下载音频管理") },
                 )
             }
@@ -372,6 +416,7 @@ fun TonesScreen(
     onPicked: () -> Unit,
 ) {
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     val human = ctrl.tones.filter { it.tag.contains("真人") }
     val ai = ctrl.tones.filter { !it.tag.contains("真人") }
 
@@ -381,19 +426,37 @@ fun TonesScreen(
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("切换音色", fontWeight = FontWeight.Bold) } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("切换音色", fontWeight = FontWeight.Bold) }
+            }
             if (ctrl.tones.isEmpty()) {
                 item {
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         CircularProgressIndicator(modifier = Modifier.size(28.dp))
                     }
                 }
             }
             if (human.isNotEmpty()) {
-                item { ListSubHeader { Text("真人讲书", color = MaterialTheme.colorScheme.primary) } }
+                item {
+                    ListSubHeader(
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                    ) { Text("真人讲书", color = MaterialTheme.colorScheme.primary) }
+                }
                 human.forEach { t ->
                     item {
-                        ToneItem(t, t.id == ctrl.selectedToneId) {
+                        ToneItem(
+                            t = t,
+                            active = t.id == ctrl.selectedToneId,
+                            modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                            transformation = SurfaceTransformation(spec),
+                        ) {
                             ctrl.pickTone(t)
                             onPicked()
                         }
@@ -401,10 +464,20 @@ fun TonesScreen(
                 }
             }
             if (ai.isNotEmpty()) {
-                item { ListSubHeader { Text("智能朗读", color = MaterialTheme.colorScheme.primary) } }
+                item {
+                    ListSubHeader(
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                    ) { Text("智能朗读", color = MaterialTheme.colorScheme.primary) }
+                }
                 ai.forEach { t ->
                     item {
-                        ToneItem(t, t.id == ctrl.selectedToneId) {
+                        ToneItem(
+                            t = t,
+                            active = t.id == ctrl.selectedToneId,
+                            modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                            transformation = SurfaceTransformation(spec),
+                        ) {
                             ctrl.pickTone(t)
                             onPicked()
                         }
@@ -416,18 +489,26 @@ fun TonesScreen(
 }
 
 @Composable
-private fun ToneItem(t: AudioEngine.VoiceTone, active: Boolean, onClick: () -> Unit) {
+private fun ToneItem(
+    t: AudioEngine.VoiceTone,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    transformation: SurfaceTransformation? = null,
+    onClick: () -> Unit,
+) {
     if (active) {
         Button(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier,
+            transformation = transformation,
             label = { Text(t.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             secondaryLabel = { Text(t.tag, maxLines = 1) },
         )
     } else {
         FilledTonalButton(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier,
+            transformation = transformation,
             label = { Text(t.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             secondaryLabel = { Text(t.tag, maxLines = 1) },
         )
@@ -451,6 +532,7 @@ fun ChapterDownloadPickerScreen(
         sel && idx in ctrl.catalog.indices && !ctrl.isItemDownloaded(bk, ctrl.catalog[idx], isAudio)
     }
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
 
     val dlProg = ctrl.dlProgress
     if (dlProg != null) {
@@ -459,15 +541,18 @@ fun ChapterDownloadPickerScreen(
             label = "dlPct",
         )
         Box(
-            modifier = Modifier.fillMaxSize().background(Color.Black).padding(if (ctrl.isRoundWatch) 24.dp else 16.dp),
-            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize().background(Color.Black),
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = if (ctrl.isRoundWatch) 24.dp else 16.dp)
+                    .padding(bottom = 36.dp),
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(60.dp)) {
                     CircularProgressIndicator(
                         progress = { animPct },
                         modifier = Modifier.fillMaxSize(),
@@ -477,76 +562,77 @@ fun ChapterDownloadPickerScreen(
                         "${(animPct * 100).toInt()}%",
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                     )
                 }
                 Text(
                     "已下载 ${ctrl.dlDoneCount} / ${ctrl.dlTotalCount} $unit",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                 )
                 if (ctrl.dlSpeedText.isNotBlank()) {
                     Text(
                         ctrl.dlSpeedText,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(animPct.coerceIn(0.02f, 1f))
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
+                LinearProgressIndicator(
+                    progress = { animPct },
+                    modifier = Modifier.fillMaxWidth(0.85f).height(6.dp),
+                )
                 Text(
                     dlProg,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                OutlinedButton(
-                    onClick = { ctrl.cancelDownload() },
-                    modifier = Modifier.fillMaxWidth(0.8f),
-                    label = { Text("取消下载", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                )
+            }
+            EdgeButton(
+                onClick = { ctrl.cancelDownload() },
+                buttonSize = EdgeButtonSize.Small,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Text("取消下载")
             }
         }
         return
     }
 
-    ScreenScaffold(scrollState = listState) { contentPadding ->
+    ScreenScaffold(
+        scrollState = listState,
+        edgeButton = {
+            EdgeButton(
+                onClick = { ctrl.startSelectedDownload(isAudio, onDone) },
+                buttonSize = EdgeButtonSize.Medium,
+            ) {
+                Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("下载 ($selectedCount)", maxLines = 1)
+            }
+        },
+    ) { contentPadding ->
         TransformingLazyColumn(
             state = listState,
-            contentPadding = ctrl.listContentPadding(contentPadding),
+            contentPadding = ctrl.listContentPadding(contentPadding, hasEdgeButton = true),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             item {
-                ListHeader { Text(if (isAudio) "选章下载音频" else "自选下载$unit", fontWeight = FontWeight.Bold) }
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text(if (isAudio) "选章下载音频" else "自选下载$unit", fontWeight = FontWeight.Bold) }
             }
             item {
-                Button(
-                    onClick = { ctrl.startSelectedDownload(isAudio, onDone) },
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = { Icon(Icons.Rounded.Download, null) },
-                    label = { Text("开始下载 ($selectedCount $unit)") },
-                )
-            }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     FilledTonalButton(
                         onClick = onInputRange,
                         modifier = Modifier.weight(1f),
@@ -570,7 +656,10 @@ fun ChapterDownloadPickerScreen(
             val n1 = if (isAudio) 3 else if (bk.isComic) 5 else 10
             val n2 = if (isAudio) 10 else if (bk.isComic) 20 else 50
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     FilledTonalButton(
                         onClick = {
                             val s = ctrl.chapterIdx.coerceAtLeast(0)
@@ -594,7 +683,10 @@ fun ChapterDownloadPickerScreen(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     OutlinedButton(
                         onClick = {
                             ctrl.dlSelected.clear()
@@ -619,7 +711,7 @@ fun ChapterDownloadPickerScreen(
                     fontSize = 10.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(vertical = 2.dp),
                 )
             }
             val from = safePage * pageSize
@@ -630,10 +722,11 @@ fun ChapterDownloadPickerScreen(
                 val checked = ctrl.dlSelected[i] == true
                 item {
                     val itemModifier = if (done) {
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth().transformedHeight(this, spec)
                     } else {
                         Modifier
                             .fillMaxWidth()
+                            .transformedHeight(this, spec)
                             .combinedClickable(
                                 onClick = { ctrl.dlSelected[i] = !checked },
                                 onLongClick = {
@@ -660,6 +753,7 @@ fun ChapterDownloadPickerScreen(
                         enabled = !done,
                         onCheckedChange = { if (!done) ctrl.dlSelected[i] = it },
                         modifier = itemModifier,
+                        transformation = SurfaceTransformation(spec),
                         label = { Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         secondaryLabel = { Text(if (done) "已下载（跳过重下）" else "未下载") },
                     )
@@ -667,7 +761,10 @@ fun ChapterDownloadPickerScreen(
             }
             if (totalPages > 1) {
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         OutlinedButton(
                             onClick = { if (safePage > 0) ctrl.dlPickerPage = safePage - 1 },
                             modifier = Modifier.weight(1f),
@@ -697,6 +794,7 @@ fun RangeInputScreen(
     var startText by remember { mutableStateOf("${(ctrl.chapterIdx + 1).coerceIn(1, total)}") }
     var endText by remember { mutableStateOf("${(ctrl.chapterIdx + (if (isAudio) 10 else 20)).coerceIn(1, total)}") }
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
 
     fun parseRange(): IntRange? {
         val s = startText.trim().toIntOrNull()?.coerceIn(1, total) ?: return null
@@ -704,15 +802,44 @@ fun RangeInputScreen(
         return minOf(s, e)..maxOf(s, e)
     }
 
-    ScreenScaffold(scrollState = listState) { contentPadding ->
+    ScreenScaffold(
+        scrollState = listState,
+        edgeButton = {
+            EdgeButton(
+                onClick = {
+                    val r = parseRange()
+                    if (r == null) {
+                        ctrl.toast("请输入有效编号")
+                    } else {
+                        ctrl.dlSelected.clear()
+                        for (i in (r.first - 1)..(r.last - 1)) {
+                            if (!ctrl.isItemDownloaded(bk, ctrl.catalog[i], isAudio)) ctrl.dlSelected[i] = true
+                        }
+                        onBack()
+                        ctrl.startSelectedDownload(isAudio) {}
+                    }
+                },
+                buttonSize = EdgeButtonSize.Medium,
+            ) {
+                Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("直接下载", maxLines = 1)
+            }
+        },
+    ) { contentPadding ->
         TransformingLazyColumn(
             state = listState,
-            contentPadding = ctrl.listContentPadding(contentPadding),
+            contentPadding = ctrl.listContentPadding(contentPadding, hasEdgeButton = true),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("输入范围 ($total $unit)", fontWeight = FontWeight.Bold) } }
             item {
-                Column(Modifier.fillMaxWidth()) {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("输入范围 ($total $unit)", fontWeight = FontWeight.Bold) }
+            }
+            item {
+                Column(Modifier.fillMaxWidth().wearItemTransform(this, spec)) {
                     Text("起始${unit}号", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(2.dp))
                     Box(
@@ -733,7 +860,7 @@ fun RangeInputScreen(
                 }
             }
             item {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().wearItemTransform(this, spec)) {
                     Text("结束${unit}号", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(2.dp))
                     Box(
@@ -754,25 +881,6 @@ fun RangeInputScreen(
                 }
             }
             item {
-                Button(
-                    onClick = {
-                        val r = parseRange()
-                        if (r == null) {
-                            ctrl.toast("请输入有效编号")
-                        } else {
-                            ctrl.dlSelected.clear()
-                            for (i in (r.first - 1)..(r.last - 1)) {
-                                if (!ctrl.isItemDownloaded(bk, ctrl.catalog[i], isAudio)) ctrl.dlSelected[i] = true
-                            }
-                            onBack()
-                            ctrl.startSelectedDownload(isAudio) {}
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("直接下载该范围") },
-                )
-            }
-            item {
                 FilledTonalButton(
                     onClick = {
                         val r = parseRange()
@@ -784,12 +892,16 @@ fun RangeInputScreen(
                             onBack()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     label = { Text("加入选区返回") },
                 )
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().wearItemTransform(this, spec),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     OutlinedButton(
                         onClick = { startText = "1"; endText = "${10.coerceAtMost(total)}" },
                         modifier = Modifier.weight(1f),
@@ -845,6 +957,7 @@ fun DownloadManagerScreen(
     val expandedAudio = remember { mutableStateMapOf<String, Boolean>() }
     var pendingDelete by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
 
     Box(modifier = Modifier.fillMaxSize()) {
     ScreenScaffold(scrollState = listState) { contentPadding ->
@@ -853,12 +966,18 @@ fun DownloadManagerScreen(
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("下载管理", fontWeight = FontWeight.Bold) } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("下载管理", fontWeight = FontWeight.Bold) }
+            }
             if (ctrl.audioPlaying || ctrl.audioPaused) {
                 item {
                     Button(
                         onClick = { ctrl.toggleAudioPlayPause() },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         icon = { Icon(if (ctrl.audioPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) },
                         label = { Text(if (ctrl.audioPlaying) "暂停播放" else "继续播放") },
                         secondaryLabel = { Text(ctrl.audioStatus, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -866,49 +985,18 @@ fun DownloadManagerScreen(
                 }
             }
             item {
-                val tabs = listOf(
-                    "小说" to novelCaches.size,
-                    "漫画" to comicCaches.size,
-                    "音频" to audioGroups.size,
+                val tabLabels = listOf(
+                    if (novelCaches.isNotEmpty()) "小说${novelCaches.size}" else "小说",
+                    if (comicCaches.isNotEmpty()) "漫画${comicCaches.size}" else "漫画",
+                    if (audioGroups.isNotEmpty()) "音频${audioGroups.size}" else "音频",
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    tabs.forEachIndexed { idx, (label, count) ->
-                        val active = activeTab == idx
-                        val txt = if (count > 0) "$label$count" else label
-                        if (active) {
-                            Button(
-                                onClick = { activeTab = idx },
-                                modifier = Modifier.weight(1f),
-                                label = {
-                                    Text(
-                                        txt,
-                                        fontSize = 10.5.sp,
-                                        maxLines = 1,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                },
-                            )
-                        } else {
-                            FilledTonalButton(
-                                onClick = { activeTab = idx },
-                                modifier = Modifier.weight(1f),
-                                label = {
-                                    Text(
-                                        txt,
-                                        fontSize = 10.5.sp,
-                                        maxLines = 1,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
+                SegmentedToggleGroup(
+                    options = tabLabels,
+                    selectedIndex = activeTab,
+                    onSelect = { activeTab = it },
+                    modifier = Modifier.wearItemTransform(this, spec),
+                    height = 40.dp,
+                )
             }
 
             when (activeTab) {
@@ -920,7 +1008,7 @@ fun DownloadManagerScreen(
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(vertical = 14.dp),
                             )
                         }
                     } else {
@@ -930,65 +1018,64 @@ fun DownloadManagerScreen(
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
                             )
                         }
                         novelCaches.forEach { cs ->
                             val book = ctrl.resolveCachedBook(cs.key, isComic = false)
                             item(key = "n_${cs.key}") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(Color(0xFF1D1628))
-                                        .border(1.dp, Color(0x28DFCCFF), RoundedCornerShape(18.dp))
-                                        .combinedClickable(
-                                            onClick = { onOpenBook(book) },
-                                            onLongClick = {
-                                                pendingDelete = Triple(
-                                                    "确认删除缓存？",
-                                                    "《${book.title}》${cs.count} 章 · ${fmtBytes(cs.bytes)}"
-                                                ) {
-                                                    ctrl.store.deleteRecursive(cs.dir)
-                                                    refresh++
-                                                    ctrl.toast("已删除缓存：${book.title}")
-                                                }
-                                            },
-                                        )
-                                        .padding(9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                Card(
+                                    onClick = { onOpenBook(book) },
+                                    onLongClick = {
+                                        pendingDelete = Triple(
+                                            "确认删除缓存？",
+                                            "《${book.title}》${cs.count} 章 · ${fmtBytes(cs.bytes)}"
+                                        ) {
+                                            ctrl.store.deleteRecursive(cs.dir)
+                                            refresh++
+                                            ctrl.toast("已删除缓存：${book.title}")
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                                    transformation = SurfaceTransformation(spec),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1D1628)),
+                                    contentPadding = PaddingValues(9.dp),
                                 ) {
-                                    CoverAvatar(
-                                        book.title,
-                                        ctrl.coverBitmaps[book.coverUrl],
-                                        Modifier
-                                            .size(42.dp, 54.dp)
-                                            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp))
-                                            .clickable { onOpenBook(book) },
-                                    )
-                                    Spacer(Modifier.width(9.dp))
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        CoverAvatar(
                                             book.title,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.5.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
+                                            ctrl.coverBitmaps[book.coverUrl],
+                                            Modifier
+                                                .size(40.dp, 52.dp)
+                                                .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp)),
                                         )
-                                        Text(
-                                            "${cs.count} 章 · ${fmtBytes(cs.bytes)}",
-                                            color = Color(0xFFCBB2FF),
-                                            fontSize = 10.5.sp,
-                                            maxLines = 1,
+                                        Spacer(Modifier.width(9.dp))
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                book.title,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.5.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                "${cs.count} 章 · ${fmtBytes(cs.bytes)}",
+                                                color = Color(0xFFCBB2FF),
+                                                fontSize = 10.5.sp,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            contentDescription = "详情",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
-                                    Icon(
-                                        Icons.Rounded.ChevronRight,
-                                        contentDescription = "详情",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
                                 }
                             }
                         }
@@ -1002,7 +1089,7 @@ fun DownloadManagerScreen(
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(vertical = 14.dp),
                             )
                         }
                     } else {
@@ -1012,65 +1099,64 @@ fun DownloadManagerScreen(
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
                             )
                         }
                         comicCaches.forEach { cs ->
                             val book = ctrl.resolveCachedBook(cs.key, isComic = true)
                             item(key = "c_${cs.key}") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(Color(0xFF231521))
-                                        .border(1.dp, Color(0x28FFB2C8), RoundedCornerShape(18.dp))
-                                        .combinedClickable(
-                                            onClick = { onOpenBook(book) },
-                                            onLongClick = {
-                                                pendingDelete = Triple(
-                                                    "确认删除缓存？",
-                                                    "《${book.title}》${cs.count} 话 · ${fmtBytes(cs.bytes)}"
-                                                ) {
-                                                    ctrl.store.deleteRecursive(cs.dir)
-                                                    refresh++
-                                                    ctrl.toast("已删除缓存：${book.title}")
-                                                }
-                                            },
-                                        )
-                                        .padding(9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                Card(
+                                    onClick = { onOpenBook(book) },
+                                    onLongClick = {
+                                        pendingDelete = Triple(
+                                            "确认删除缓存？",
+                                            "《${book.title}》${cs.count} 话 · ${fmtBytes(cs.bytes)}"
+                                        ) {
+                                            ctrl.store.deleteRecursive(cs.dir)
+                                            refresh++
+                                            ctrl.toast("已删除缓存：${book.title}")
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                                    transformation = SurfaceTransformation(spec),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF231521)),
+                                    contentPadding = PaddingValues(9.dp),
                                 ) {
-                                    CoverAvatar(
-                                        book.title,
-                                        ctrl.coverBitmaps[book.coverUrl],
-                                        Modifier
-                                            .size(42.dp, 54.dp)
-                                            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp))
-                                            .clickable { onOpenBook(book) },
-                                    )
-                                    Spacer(Modifier.width(9.dp))
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        CoverAvatar(
                                             book.title,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.5.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
+                                            ctrl.coverBitmaps[book.coverUrl],
+                                            Modifier
+                                                .size(40.dp, 52.dp)
+                                                .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp)),
                                         )
-                                        Text(
-                                            "${cs.count} 话 · ${fmtBytes(cs.bytes)}",
-                                            color = Color(0xFFFFB2C8),
-                                            fontSize = 10.5.sp,
-                                            maxLines = 1,
+                                        Spacer(Modifier.width(9.dp))
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                book.title,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.5.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                "${cs.count} 话 · ${fmtBytes(cs.bytes)}",
+                                                color = Color(0xFFFFB2C8),
+                                                fontSize = 10.5.sp,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            contentDescription = "详情",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
-                                    Icon(
-                                        Icons.Rounded.ChevronRight,
-                                        contentDescription = "详情",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
                                 }
                             }
                         }
@@ -1084,7 +1170,7 @@ fun DownloadManagerScreen(
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(vertical = 14.dp),
                             )
                         }
                     } else {
@@ -1094,7 +1180,7 @@ fun DownloadManagerScreen(
                                 fontSize = 9.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
                             )
                         }
                         audioGroups.forEach { (bookId, files) ->
@@ -1102,30 +1188,26 @@ fun DownloadManagerScreen(
                             val totalBytes = files.sumOf { it.length() }
                             val isExpanded = expandedAudio[bookId] ?: (audioGroups.size <= 2)
                             item(key = "ah_$bookId") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(Color(0xFF1A1E2B))
-                                        .border(1.dp, Color(0x289CE2FF), RoundedCornerShape(18.dp))
-                                        .padding(9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                Card(
+                                    onClick = { expandedAudio[bookId] = !isExpanded },
+                                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                                    transformation = SurfaceTransformation(spec),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1E2B)),
+                                    contentPadding = PaddingValues(9.dp),
                                 ) {
-                                    CoverAvatar(
-                                        book.title,
-                                        ctrl.coverBitmaps[book.coverUrl],
-                                        Modifier
-                                            .size(42.dp, 54.dp)
-                                            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp))
-                                            .clickable { onOpenBook(book) },
-                                    )
-                                    Spacer(Modifier.width(9.dp))
                                     Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { expandedAudio[bookId] = !isExpanded },
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        CoverAvatar(
+                                            book.title,
+                                            ctrl.coverBitmaps[book.coverUrl],
+                                            Modifier
+                                                .size(40.dp, 52.dp)
+                                                .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp))
+                                                .clickable { onOpenBook(book) },
+                                        )
+                                        Spacer(Modifier.width(9.dp))
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(
                                                 book.title,
@@ -1175,7 +1257,8 @@ fun DownloadManagerScreen(
                                                     ctrl.toast("已删除音频：$chTitle")
                                                 }
                                             },
-                                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(start = 8.dp).transformedHeight(this, spec),
+                                            transformation = SurfaceTransformation(spec),
                                             icon = { Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp)) },
                                             label = { Text(chTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                             secondaryLabel = { Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -1191,82 +1274,43 @@ fun DownloadManagerScreen(
     }
 
     val pending = pendingDelete
-    if (pending != null) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.9f))
-                .clickable(enabled = true) {}
-                .padding(if (ctrl.isRoundWatch) 24.dp else 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .border(1.dp, Color(0x30DFCCFF), RoundedCornerShape(22.dp))
-                    .padding(horizontal = 14.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(26.dp),
-                )
-                Text(
-                    pending.first,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.5.sp,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    pending.second,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { pendingDelete = null },
-                        modifier = Modifier.weight(1f),
-                        label = {
-                            Text(
-                                "取消",
-                                maxLines = 1,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        },
-                    )
-                    Button(
-                        onClick = {
-                            pendingDelete = null
-                            pending.third()
-                        },
-                        modifier = Modifier.weight(1f),
-                        label = {
-                            Text(
-                                "删除",
-                                maxLines = 1,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        },
-                    )
-                }
-            }
-        }
-    }
+    AlertDialog(
+        visible = pending != null,
+        onDismissRequest = { pendingDelete = null },
+        icon = {
+            Icon(
+                Icons.Rounded.DeleteOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+        },
+        title = {
+            Text(
+                pending?.first ?: "",
+                textAlign = TextAlign.Center,
+            )
+        },
+        text = {
+            Text(
+                pending?.second ?: "",
+                textAlign = TextAlign.Center,
+            )
+        },
+        confirmButton = {
+            AlertDialogDefaults.ConfirmButton(
+                onClick = {
+                    val action = pending?.third
+                    pendingDelete = null
+                    action?.invoke()
+                },
+            )
+        },
+        dismissButton = {
+            AlertDialogDefaults.DismissButton(
+                onClick = { pendingDelete = null },
+            )
+        },
+    )
     }
 }
 
@@ -1280,14 +1324,32 @@ fun SourcesScreen(
     var legadoUrl by remember { mutableStateOf("") }
     val all = remember(refresh) { ctrl.sourceManager.allSources() }
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
 
-    ScreenScaffold(scrollState = listState) { contentPadding ->
+    ScreenScaffold(
+        scrollState = listState,
+        edgeButton = {
+            EdgeButton(
+                onClick = onSelected,
+                buttonSize = EdgeButtonSize.Small,
+            ) {
+                Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("完成", maxLines = 1)
+            }
+        },
+    ) { contentPadding ->
         TransformingLazyColumn(
             state = listState,
-            contentPadding = ctrl.listContentPadding(contentPadding),
+            contentPadding = ctrl.listContentPadding(contentPadding, hasEdgeButton = true),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            item { ListHeader { Text("书源管理", fontWeight = FontWeight.Bold) } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("书源管理", fontWeight = FontWeight.Bold) }
+            }
             all.forEach { s ->
                 val enabled = ctrl.sourceManager.isEnabled(s.id)
                 val isLegado = s.kind == BookSourceManager.KIND_LEGADO
@@ -1303,6 +1365,7 @@ fun SourcesScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .transformedHeight(this, spec)
                             .combinedClickable(
                                 onClick = {
                                     val next = !enabled
@@ -1318,6 +1381,7 @@ fun SourcesScreen(
                                     }
                                 },
                             ),
+                        transformation = SurfaceTransformation(spec),
                         label = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         secondaryLabel = {
                             Text(
@@ -1328,11 +1392,17 @@ fun SourcesScreen(
                     )
                 }
             }
-            item { ListSubHeader { Text("导入 Legado JSON 订阅") } }
+            item {
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("导入 Legado JSON 订阅") }
+            }
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .wearItemTransform(this, spec)
                         .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1367,13 +1437,11 @@ fun SourcesScreen(
                             ctrl.toast("请输入有效的 http(s) 链接")
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.AddLink, null) },
                     label = { Text("导入订阅") },
                 )
-            }
-            item {
-                OutlinedButton(onClick = onSelected, modifier = Modifier.fillMaxWidth()) { Text("完成") }
             }
         }
     }
@@ -1385,11 +1453,13 @@ fun SettingsScreen(
     onDownloads: () -> Unit,
     onSources: () -> Unit,
     onFeedback: () -> Unit,
+    onDonate: () -> Unit,
     onOnboarding: () -> Unit,
     onAbout: () -> Unit,
 ) {
     val listState = rememberTransformingLazyColumnState()
-    val themes = listOf("纯黑", "暗灰", "护眼纸")
+    val spec = rememberTransformationSpec()
+    val themes = listOf("纯黑", "暗灰", "护眼")
 
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(
@@ -1397,117 +1467,139 @@ fun SettingsScreen(
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("设置", fontWeight = FontWeight.Bold) } }
-            item { ListSubHeader { Text("整体缩放 · ${(ctrl.uiScale * 100).toInt()}%") } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("设置", fontWeight = FontWeight.Bold) }
+            }
+            item {
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("整体缩放 · ${(ctrl.uiScale * 100).toInt()}%") }
+            }
             item {
                 Slider(
                     value = ctrl.uiScale,
                     onValueChange = { ctrl.updateUiScale(it) },
                     valueRange = 0.75f..1.35f,
                     steps = 11,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
                 )
             }
-            item { ListSubHeader { Text("表盘形态") } }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!ctrl.isRoundWatch) {
-                        Button(
-                            onClick = { ctrl.updateWatchShape(false) },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("方形表盘", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                        )
-                        FilledTonalButton(
-                            onClick = { ctrl.updateWatchShape(true) },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("圆形表盘", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                        )
-                    } else {
-                        FilledTonalButton(
-                            onClick = { ctrl.updateWatchShape(false) },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("方形表盘", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                        )
-                        Button(
-                            onClick = { ctrl.updateWatchShape(true) },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("圆形表盘", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                        )
-                    }
-                }
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("表盘形态") }
             }
-            item { ListSubHeader { Text("阅读字号 · ${ctrl.fontSizeSp}sp") } }
+            item {
+                SegmentedToggleGroup(
+                    options = listOf("方形", "圆形"),
+                    selectedIndex = if (ctrl.isRoundWatch) 1 else 0,
+                    onSelect = { ctrl.updateWatchShape(it == 1) },
+                    modifier = Modifier.wearItemTransform(this, spec),
+                )
+            }
+            item {
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("阅读字号 · ${ctrl.fontSizeSp}sp") }
+            }
             item {
                 Slider(
                     value = ctrl.fontSizeSp.toFloat(),
                     onValueChange = { ctrl.updateFontSize(it.toInt()) },
                     valueRange = 12f..28f,
                     steps = 15,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
                 )
             }
-            item { ListSubHeader { Text("行距 · ${"%.2f".format(ctrl.lineMult)}") } }
+            item {
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("行距 · ${"%.2f".format(ctrl.lineMult)}") }
+            }
             item {
                 Slider(
                     value = ctrl.lineMult,
                     onValueChange = { ctrl.updateLineMult(it) },
                     valueRange = 1.2f..2.0f,
                     steps = 7,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
                 )
             }
-            item { ListSubHeader { Text("阅读主题") } }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    themes.forEachIndexed { idx, name ->
-                        val active = ctrl.themeIdx == idx
-                        if (active) {
-                            Button(
-                                onClick = { ctrl.updateTheme(idx) },
-                                modifier = Modifier.weight(1f),
-                                label = { Text(name, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                            )
-                        } else {
-                            FilledTonalButton(
-                                onClick = { ctrl.updateTheme(idx) },
-                                modifier = Modifier.weight(1f),
-                                label = { Text(name, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                            )
-                        }
-                    }
-                }
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("阅读主题") }
+            }
+            item {
+                SegmentedToggleGroup(
+                    options = themes,
+                    selectedIndex = ctrl.themeIdx.coerceIn(0, themes.lastIndex),
+                    onSelect = { ctrl.updateTheme(it) },
+                    modifier = Modifier.wearItemTransform(this, spec),
+                )
             }
             item {
                 SwitchButton(
                     checked = ctrl.tapToTurn,
                     onCheckedChange = { ctrl.toggleTapToTurn(it) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     label = { Text("正文轻点翻页", maxLines = 1) },
-                    secondaryLabel = { Text("点下半屏下翻，点上半屏上翻", maxLines = 1) },
+                    secondaryLabel = { Text("点上下半屏快速翻页", maxLines = 1) },
                 )
             }
             item {
                 SwitchButton(
                     checked = ctrl.keepAlive,
                     onCheckedChange = { ctrl.toggleKeepAlive(it) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     label = { Text("后台保活", maxLines = 1) },
-                    secondaryLabel = { Text(if (ctrl.keepAlive) "已开启 · 常驻前台防杀后台" else "关闭中 · 省电，仅听书时保活", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    secondaryLabel = { Text(if (ctrl.keepAlive) "已开启 · 常驻防杀" else "关闭 · 仅听书保活", maxLines = 1) },
                 )
             }
             item {
-                FilledTonalButton(onClick = onDownloads, modifier = Modifier.fillMaxWidth(), label = { Text("下载管理") })
+                FilledTonalButton(
+                    onClick = onDownloads,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    label = { Text("下载管理") },
+                )
             }
             item {
-                FilledTonalButton(onClick = onSources, modifier = Modifier.fillMaxWidth(), label = { Text("书源管理") })
+                FilledTonalButton(
+                    onClick = onSources,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    label = { Text("书源管理") },
+                )
             }
             item {
                 FilledTonalButton(
                     onClick = onFeedback,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.Feedback, null, tint = MaterialTheme.colorScheme.primary) },
                     label = { Text("问题反馈") },
-                    secondaryLabel = { Text("免登录提交 · 官网看解决进度", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    secondaryLabel = { Text("免登录 · 官网查进度", maxLines = 1) },
+                )
+            }
+            item {
+                FilledTonalButton(
+                    onClick = onDonate,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    icon = { Icon(Icons.Rounded.LocalCafe, null, tint = MaterialTheme.colorScheme.primary) },
+                    label = { Text("打赏作者") },
+                    secondaryLabel = { Text("请作者喝杯咖啡", maxLines = 1) },
                 )
             }
             item {
@@ -1518,7 +1610,8 @@ fun SettingsScreen(
                         else if (ctrl.updateUrl.isBlank()) onAbout()
                         else ctrl.checkForUpdate(silent = false)
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary) },
                     label = { Text(if (upd != null) "更新至 v${upd.versionName}" else if (ctrl.updateChecking) "检查中…" else "检查更新") },
                     secondaryLabel = { Text(ctrl.updateStatus, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -1528,14 +1621,16 @@ fun SettingsScreen(
                 SwitchButton(
                     checked = ctrl.autoCheckUpdate,
                     onCheckedChange = { ctrl.toggleAutoCheckUpdate(it) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     label = { Text("启动自动检查更新", maxLines = 1) },
                 )
             }
             item {
                 FilledTonalButton(
                     onClick = onOnboarding,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) },
                     label = { Text("新手引导") },
                     secondaryLabel = { Text("重新查看协议、表盘与缩放设置", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -1544,7 +1639,8 @@ fun SettingsScreen(
             item {
                 FilledTonalButton(
                     onClick = onAbout,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.primary) },
                     label = { Text("关于紫阅阅读") },
                 )
@@ -1560,6 +1656,7 @@ fun AboutScreen(ctrl: ReaderController) {
     val vCode = remember { AppUpdater.currentVersionCode(ctx) }
     var urlInput by remember { mutableStateOf(ctrl.updateUrl) }
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
 
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(
@@ -1567,32 +1664,41 @@ fun AboutScreen(ctrl: ReaderController) {
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("关于", fontWeight = FontWeight.Bold) } }
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("关于", fontWeight = FontWeight.Bold) }
+            }
+            item {
+                Card(
+                    onClick = {},
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 ) {
-                    Text(
-                        "紫阅阅读",
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                    )
-                    Text(
-                        "v$vName (Build $vCode)",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 12.sp,
-                    )
-                    Text(
-                        "Wear OS Compose · Material 3",
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                        fontSize = 10.5.sp,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            "紫阅阅读",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                        )
+                        Text(
+                            "v$vName (Build $vCode)",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 12.sp,
+                        )
+                        Text(
+                            "Wear OS Compose · Material 3 Expressive",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                            fontSize = 10.sp,
+                        )
+                    }
                 }
             }
             item {
@@ -1609,73 +1715,86 @@ fun AboutScreen(ctrl: ReaderController) {
                             ctrl.toast(AppUpdater.AUTHOR_SITE)
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.Public, null, tint = MaterialTheme.colorScheme.primary) },
                     label = { Text("寒彻歌未竟", maxLines = 1) },
                     secondaryLabel = { Text("114514hi-joy.github.io ↗", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                TitleCard(
+                    onClick = {},
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    title = { Text("运行环境", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) },
                 ) {
-                    Text("包名：${ctx.packageName}", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("系统：Android ${android.os.Build.VERSION.RELEASE} (${android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "armv7"})", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("引擎：FqCore + QuickJS + CENC", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("书源：${ctrl.sourceManager.allSources().size} 个可用源", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("包名：${ctx.packageName}", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("系统：Android ${android.os.Build.VERSION.RELEASE} (${android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "armv7"})", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("引擎：FqCore + QuickJS + CENC", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("书源：${ctrl.sourceManager.allSources().size} 个可用源", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            item { ListSubHeader { Text("应用更新", color = MaterialTheme.colorScheme.primary) } }
+            item {
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("应用更新", color = MaterialTheme.colorScheme.primary) }
+            }
             val upd = ctrl.availableUpdate
             if (ctrl.updateDownloading) {
                 item {
                     val animPct by animateFloatAsState(ctrl.updateDownloadPct.coerceIn(0f, 1f), label = "updPct")
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Card(
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(54.dp)) {
-                            CircularProgressIndicator(
-                                progress = { animPct },
-                                modifier = Modifier.fillMaxSize(),
-                                strokeWidth = 5.dp,
-                            )
-                            Text("${(animPct * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(54.dp)) {
+                                CircularProgressIndicator(
+                                    progress = { animPct },
+                                    modifier = Modifier.fillMaxSize(),
+                                    strokeWidth = 5.dp,
+                                )
+                                Text("${(animPct * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                            Text(ctrl.updateStatus, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                         }
-                        Text(ctrl.updateStatus, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                 }
             } else if (upd != null) {
                 item {
                     Button(
                         onClick = { ctrl.downloadAndInstallUpdate() },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
                         icon = { Icon(Icons.Rounded.Download, null) },
                         label = { Text("立即下载安装 v${upd.versionName}") },
                     )
                 }
                 if (upd.changelog.isNotBlank()) {
                     item {
-                        Text(
-                            upd.changelog,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                .padding(10.dp),
-                        )
+                        Card(
+                            onClick = {},
+                            modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                            transformation = SurfaceTransformation(spec),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        ) {
+                            Text(
+                                upd.changelog,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -1685,17 +1804,24 @@ fun AboutScreen(ctrl: ReaderController) {
                         ctrl.saveUpdateUrl(urlInput)
                         ctrl.checkForUpdate(silent = false)
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = { Icon(Icons.Rounded.Refresh, null) },
                     label = { Text(if (ctrl.updateChecking) "检查中…" else "检查更新") },
                     secondaryLabel = { Text(ctrl.updateStatus, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
-            item { ListSubHeader { Text("更新源 JSON / GitHub API") } }
+            item {
+                ListSubHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("更新源 JSON / GitHub API") }
+            }
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .wearItemTransform(this, spec)
                         .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1723,7 +1849,8 @@ fun AboutScreen(ctrl: ReaderController) {
                         ctrl.saveUpdateUrl(urlInput)
                         ctrl.toast("已保存更新源")
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     label = { Text("保存更新源") },
                 )
             }
@@ -1734,7 +1861,9 @@ fun AboutScreen(ctrl: ReaderController) {
 @Composable
 fun FeedbackScreen(ctrl: ReaderController) {
     val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     val categories = listOf("Bug 反馈", "功能建议", "书源失效")
+    val shortCats = listOf("Bug", "建议", "书源")
     var selectedCat by remember { mutableStateOf(categories[0]) }
     var text by remember { mutableStateOf("") }
 
@@ -1744,60 +1873,34 @@ fun FeedbackScreen(ctrl: ReaderController) {
             contentPadding = ctrl.listContentPadding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { ListHeader { Text("问题反馈", fontWeight = FontWeight.Bold) } }
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("问题反馈", fontWeight = FontWeight.Bold) }
+            }
             item {
                 Text(
                     "免登录提交，发布后默认「未解决」，可在个人网站查看进度",
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(horizontal = 4.dp),
                 )
             }
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    categories.forEach { cat ->
-                        val active = selectedCat == cat
-                        val short = cat.removeSuffix(" 反馈")
-                        if (active) {
-                            Button(
-                                onClick = { selectedCat = cat },
-                                modifier = Modifier.weight(1f),
-                                label = {
-                                    Text(
-                                        short,
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                },
-                            )
-                        } else {
-                            FilledTonalButton(
-                                onClick = { selectedCat = cat },
-                                modifier = Modifier.weight(1f),
-                                label = {
-                                    Text(
-                                        short,
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
+                SegmentedToggleGroup(
+                    options = shortCats,
+                    selectedIndex = categories.indexOf(selectedCat).coerceAtLeast(0),
+                    onSelect = { selectedCat = categories[it] },
+                    modifier = Modifier.wearItemTransform(this, spec),
+                )
             }
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .wearItemTransform(this, spec)
                         .heightIn(min = 66.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -1828,7 +1931,8 @@ fun FeedbackScreen(ctrl: ReaderController) {
                         }
                     },
                     enabled = !ctrl.feedbackSubmitting,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
                     icon = {
                         if (ctrl.feedbackSubmitting) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -1846,17 +1950,23 @@ fun FeedbackScreen(ctrl: ReaderController) {
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
                     )
                 }
             }
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    ListSubHeader { Text("最近反馈") }
+                    Text(
+                        "最近反馈",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
                     OutlinedButton(
                         onClick = { ctrl.loadFeedbackList() },
                         label = { Text("刷新", fontSize = 10.5.sp) },
@@ -1865,7 +1975,10 @@ fun FeedbackScreen(ctrl: ReaderController) {
             }
             if (ctrl.feedbackLoading && ctrl.feedbackList.isEmpty()) {
                 item {
-                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                     }
                 }
@@ -1876,71 +1989,150 @@ fun FeedbackScreen(ctrl: ReaderController) {
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(8.dp),
                     )
                 }
             } else {
                 ctrl.feedbackList.forEach { fb ->
                     val resolved = fb.status.equals("resolved", ignoreCase = true)
                     item(key = "fb_${fb.id}") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF1A1522))
-                                .border(1.dp, if (resolved) Color(0x404ADE80) else Color(0x40F59E0B), RoundedCornerShape(16.dp))
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                        TitleCard(
+                            onClick = {},
+                            modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                            transformation = SurfaceTransformation(spec),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1522)),
+                            title = {
                                 Text(
                                     fb.category,
                                     color = Color(0xFFCBB2FF),
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Medium,
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(if (resolved) Color(0xFF1D3A2F) else Color(0xFF422814))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                ) {
+                            },
+                            time = {
+                                Text(
+                                    if (resolved) "已解决" else "未解决",
+                                    color = if (resolved) Color(0xFF86EFAC) else Color(0xFFFCD34D),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            },
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    fb.content,
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.sp,
+                                )
+                                if (fb.reply.isNotBlank()) {
                                     Text(
-                                        if (resolved) "已解决" else "未解决",
-                                        color = if (resolved) Color(0xFF86EFAC) else Color(0xFFFCD34D),
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        "回复：${fb.reply}",
+                                        color = Color(0xFF9EE7C2),
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 14.sp,
                                     )
                                 }
-                            }
-                            Text(
-                                fb.content,
-                                color = Color.White,
-                                fontSize = 11.5.sp,
-                                lineHeight = 15.sp,
-                            )
-                            if (fb.reply.isNotBlank()) {
-                                Text(
-                                    "回复：${fb.reply}",
-                                    color = Color(0xFF9EE7C2),
-                                    fontSize = 10.5.sp,
-                                    lineHeight = 14.sp,
-                                )
-                            }
-                            if (fb.createdAt.isNotBlank()) {
-                                Text(
-                                    fb.createdAt,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 9.5.sp,
-                                )
+                                if (fb.createdAt.isNotBlank()) {
+                                    Text(
+                                        fb.createdAt,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 9.5.sp,
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun DonateScreen(ctrl: ReaderController) {
+    val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
+    var zoomed by remember { mutableStateOf(false) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        ScreenScaffold(scrollState = listState) { contentPadding ->
+            TransformingLazyColumn(
+                state = listState,
+                contentPadding = ctrl.listContentPadding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item {
+                    ListHeader(
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                    ) { Text("打赏作者", fontWeight = FontWeight.Bold) }
+                }
+                item {
+                    Card(
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF241937)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = "本应用完全且永久免费，如果觉得本应用不错的话，就请作者喝杯咖啡吧",
+                            color = Color(0xFFF3EBFF),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                item {
+                    Box(
+                        modifier = Modifier
+                            .wearItemTransform(this, spec)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White)
+                            .clickable { zoomed = true }
+                            .padding(6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.donate_wechat_qr),
+                            contentDescription = "微信赞赏码",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(152.dp),
+                        )
+                    }
+                }
+                item {
+                    Text(
+                        text = "微信扫一扫 · 点二维码放大",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.5.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().wearItemTransform(this, spec).padding(bottom = 8.dp),
+                    )
+                }
+            }
+        }
+
+        if (zoomed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White)
+                    .clickable { zoomed = false }
+                    .padding(if (ctrl.isRoundWatch) 34.dp else 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.donate_wechat_qr),
+                    contentDescription = "微信赞赏码放大",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
