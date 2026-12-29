@@ -138,7 +138,7 @@ fun PurpleReadWearApp(ctrl: ReaderController) {
             composable("search") {
                 SearchScreen(
                     ctrl = ctrl,
-                    onPickSource = { navController.navigate("sources") },
+                    onPickSource = { navController.navigate("pick_source") },
                     onOpenBook = { book ->
                         ctrl.openBook(book) { navController.navigate("detail") }
                     },
@@ -155,6 +155,14 @@ fun PurpleReadWearApp(ctrl: ReaderController) {
             composable("sources") {
                 SourcesScreen(
                     ctrl = ctrl,
+                    pickMode = false,
+                    onSelected = { navController.popBackStack() },
+                )
+            }
+            composable("pick_source") {
+                SourcesScreen(
+                    ctrl = ctrl,
+                    pickMode = true,
                     onSelected = { navController.popBackStack() },
                 )
             }
@@ -427,8 +435,8 @@ private fun HomeScreen(
 ) {
     val listState = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
-    val lastRead = ctrl.lastReadingBook()
-    val lastAudio = ctrl.lastAudioBook()
+    val lastRead = remember(ctrl.currentBook, ctrl.chapterIdx) { ctrl.lastReadingBook() }
+    val lastAudio = remember(ctrl.currentBook, ctrl.chapterIdx, ctrl.audioPlaying) { ctrl.lastAudioBook() }
 
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(
@@ -509,9 +517,10 @@ private fun HomeScreen(
                                     )
                                 }
                             }
-                            ButtonGroup(
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                spacing = 6.dp,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Button(
                                     onClick = { onOpenBook(lastRead.first, lastRead.second, false) },
@@ -528,7 +537,7 @@ private fun HomeScreen(
                                 if (!lastRead.first.isComic) {
                                     FilledTonalIconButton(
                                         onClick = { onOpenBook(lastRead.first, lastRead.second, true) },
-                                        modifier = Modifier.size(42.dp),
+                                        modifier = Modifier.size(44.dp),
                                     ) {
                                         Icon(
                                             Icons.Rounded.Headphones,

@@ -277,6 +277,15 @@ public final class SourceClient {
         if ("local".equals(book.sourceId)) {
             return new String[]{"从本机 TXT 文件自动识别分章导入的离线书籍。", fallbackCover};
         }
+        if (book.sourceId != null && book.sourceId.startsWith("myacg_")) {
+            String[] cached = JsSourceEngine.cachedMetaMyAcg(book);
+            if (cached != null) {
+                String intro = (cached[0] == null || cached[0].isEmpty()) ? fallbackIntro : cached[0];
+                String cover = (cached[1] == null || cached[1].isEmpty()) ? fallbackCover : cached[1];
+                return new String[]{intro, cover};
+            }
+            return new String[]{fallbackIntro, fallbackCover};
+        }
         try {
             JSONObject root = FqCore.get(ctx, "books/" + checkId(book.id) + "/detail");
             JSONObject d = root.optJSONObject("data");

@@ -44,6 +44,7 @@ public final class BookSourceManager {
     private static final String PREFS = "purple_reader_sources";
     private final Context ctx;
     private final SharedPreferences prefs;
+    private List<ManagedSource> cachedAssetSources;
 
     BookSourceManager(Context ctx) {
         this.ctx = ctx.getApplicationContext();
@@ -51,7 +52,7 @@ public final class BookSourceManager {
     }
 
     boolean isEnabled(String id) {
-        boolean defaultOn = id == null || !id.startsWith("venera_");
+        boolean defaultOn = id == null || (!id.startsWith("venera_") && !"myacg_1652592780".equals(id));
         return prefs.getBoolean("en_" + id, defaultOn);
     }
 
@@ -70,35 +71,40 @@ public final class BookSourceManager {
         // User-imported Legado JSON sources
         out.addAll(legadoSources());
 
-        // 11 MyACG JS sources from assets/myacg/index.json
-        try {
-            JSONArray arr = new JSONArray(readAsset("myacg/index.json"));
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.optJSONObject(i);
-                if (o == null) continue;
-                String id = "myacg_" + o.optString("id");
-                String name = o.optString("name", "MyACG 书源");
-                String base = o.optString("baseUrl", "");
-                int type = o.optInt("type", 4);
-                boolean comic = (type == 2);
-                String desc = (comic ? "漫画 · " : "小说 · ") + "MyACG JS 脚本 · " + o.optString("author", "");
-                out.add(new ManagedSource(id, name, KIND_MYACG, base, desc, comic, false, o.toString()));
-            }
-        } catch (Throwable ignored) {}
+        if (cachedAssetSources == null) {
+            List<ManagedSource> parsed = new ArrayList<>();
+            // 11 MyACG JS sources from assets/myacg/index.json
+            try {
+                JSONArray arr = new JSONArray(readAsset("myacg/index.json"));
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    String id = "myacg_" + o.optString("id");
+                    String name = o.optString("name", "MyACG 书源");
+                    String base = o.optString("baseUrl", "");
+                    int type = o.optInt("type", 4);
+                    boolean comic = (type == 2);
+                    String desc = (comic ? "漫画 · " : "小说 · ") + "MyACG JS 脚本 · " + o.optString("author", "");
+                    parsed.add(new ManagedSource(id, name, KIND_MYACG, base, desc, comic, false, o.toString()));
+                }
+            } catch (Throwable ignored) {}
 
-        // 2 Venera JS sources from assets/venera_defaults/index.json
-        try {
-            JSONArray arr = new JSONArray(readAsset("venera_defaults/index.json"));
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.optJSONObject(i);
-                if (o == null) continue;
-                String key = o.optString("key", "v_" + i);
-                String name = o.optString("name", "Venera 书源");
-                String ver = o.optString("version", "");
-                String desc = "漫画 · Venera JS 脚本 · v" + ver;
-                out.add(new ManagedSource("venera_" + key, name, KIND_VENERA, "", desc, true, false, o.toString()));
-            }
-        } catch (Throwable ignored) {}
+            // 2 Venera JS sources from assets/venera_defaults/index.json
+            try {
+                JSONArray arr = new JSONArray(readAsset("venera_defaults/index.json"));
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    String key = o.optString("key", "v_" + i);
+                    String name = o.optString("name", "Venera 书源");
+                    String ver = o.optString("version", "");
+                    String desc = "漫画 · Venera JS 脚本 · v" + ver;
+                    parsed.add(new ManagedSource("venera_" + key, name, KIND_VENERA, "", desc, true, false, o.toString()));
+                }
+            } catch (Throwable ignored) {}
+            cachedAssetSources = parsed;
+        }
+        out.addAll(cachedAssetSources);
 
         return out;
     }

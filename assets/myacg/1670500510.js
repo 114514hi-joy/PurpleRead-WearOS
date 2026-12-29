@@ -163,21 +163,23 @@ function detail(url) {
 	const response = JavaUtils.httpRequest(url);
 	if(response.code() == 200){
 		const document = response.body().cssDocument();
+		const tx = function(el){ return el ? el.text() : ''; };
+		const au = function(el, k){ return el ? el.absUrl(k) : ''; };
 		return JSON.stringify({
 			//标题
-			name: document.selectFirst('#info > h1').text(),
+			name: tx(document.selectFirst('#info > h1')),
 			
 			//作者
-			author: document.selectFirst('info > p:nth-child(2)').text(),
+			author: tx(document.selectFirst('#info > p:first-of-type')) || tx(document.selectFirst('#info > p')),
 			
 			//最近更新时间
-			lastUpdateTime: document.selectFirst('#info > p:nth-child(4)').text(),
+			lastUpdateTime: tx(document.selectFirst('#info > p:nth-of-type(4)')) || tx(document.selectFirst('#info > p:nth-of-type(3)')),
 			
 			//概览
-			summary: document.selectFirst('#intro').text(),
+			summary: tx(document.selectFirst('#intro')),
 	
 			//封面网址
-			coverUrl: document.selectFirst('#fmimg > img').absUrl('src'),
+			coverUrl: au(document.selectFirst('#fmimg > img'), 'src'),
 			
 			//启用章节反向顺序
 			enableChapterReverseOrder: false,

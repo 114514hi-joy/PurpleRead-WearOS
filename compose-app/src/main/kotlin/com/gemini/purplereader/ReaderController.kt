@@ -287,11 +287,16 @@ class ReaderController(private val appContext: Context) {
             audio.setSpeed(audioSpeed)
             speech.setSpeed(audioSpeed)
         }
-        if (onboarded && autoCheckUpdate && updateUrl.isNotBlank() && isOnline()) {
-            checkForUpdate(silent = true)
-        }
         if (keepAlive) {
             syncAudioService(force = true)
+        }
+        // Defer update check until after first frame renders to keep cold start snappy.
+        if (onboarded && autoCheckUpdate && updateUrl.isNotBlank()) {
+            main.postDelayed({
+                if (autoCheckUpdate && updateUrl.isNotBlank() && isOnline()) {
+                    checkForUpdate(silent = true)
+                }
+            }, 2500L)
         }
     }
 

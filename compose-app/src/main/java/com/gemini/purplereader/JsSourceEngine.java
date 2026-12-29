@@ -307,7 +307,10 @@ final class JsSourceEngine {
         + "        get: function(i){ return _wrapId(this._a[i]||0); },\n"
         + "        first: function(){ return _wrapId(this._a.length?this._a[0]:0); },\n"
         + "        last: function(){ return _wrapId(this._a.length?this._a[this._a.length-1]:0); },\n"
-        + "        text: function(){ return this._a.map(function(x){return _host.domText(x);}).join(' '); }\n"
+        + "        text: function(){ return this._a.map(function(x){return _host.domText(x);}).join(' '); },\n"
+        + "        html: function(){ return this._a.map(function(x){return _host.domHtml(x);}).join('\\n'); },\n"
+        + "        outerHtml: function(){ return this._a.map(function(x){return _host.domOuterHtml(x);}).join('\\n'); },\n"
+        + "        toString: function(){ return this._a.map(function(x){return _host.domOuterHtml(x);}).join('\\n'); }\n"
         + "      };\n"
         + "    },\n"
         + "    selectFirst: function(sel){ var rid=this._id?_host.domSelectFirst(this._id, String(sel)):0; return rid?_wrapId(rid):null; }\n"
@@ -596,6 +599,13 @@ final class JsSourceEngine {
         return res;
     }
 
+    private static final Map<String, String[]> DETAIL_META_CACHE = new ConcurrentHashMap<>();
+
+    static String[] cachedMetaMyAcg(Models.BookItem book) {
+        if (book == null) return null;
+        return DETAIL_META_CACHE.get(book.sourceId + "|" + book.id);
+    }
+
     static List<Models.ChapterItem> detailMyAcg(Context ctx, BookSourceManager.ManagedSource src, Models.BookItem book) throws Exception {
         String file = new JSONObject(src.rawJson).optString("file", "");
         String script = readAsset(ctx, "myacg/" + file);
@@ -607,6 +617,14 @@ final class JsSourceEngine {
             qjs.evaluate(script, file);
             Object ret = qjs.evaluate("typeof detail==='function' ? detail(" + JSONObject.quote(book.id) + ") : '{}'", "detail.js");
             JSONObject obj = new JSONObject(ret == null ? "{}" : String.valueOf(ret));
+            String cover = obj.optString("coverUrl", "").trim();
+            if (!cover.startsWith("http://") && !cover.startsWith("https://")) cover = "";
+            String summary = obj.optString("summary", "").trim();
+            String author = obj.optString("author", "").trim();
+            String intro = summary.isEmpty() ? author : (author.isEmpty() ? summary : (author + "\n\n" + summary));
+            if (!cover.isEmpty() || !intro.isEmpty()) {
+                DETAIL_META_CACHE.put(book.sourceId + "|" + book.id, new String[]{intro, cover});
+            }
             JSONArray tocs = obj.optJSONArray("tocs");
             if (tocs != null) {
                 for (int t = 0; t < tocs.length() && out.isEmpty(); t++) {

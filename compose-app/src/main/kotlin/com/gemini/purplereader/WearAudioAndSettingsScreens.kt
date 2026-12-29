@@ -1318,6 +1318,7 @@ fun DownloadManagerScreen(
 @Composable
 fun SourcesScreen(
     ctrl: ReaderController,
+    pickMode: Boolean = false,
     onSelected: () -> Unit,
 ) {
     var refresh by remember { mutableIntStateOf(0) }
@@ -1335,7 +1336,7 @@ fun SourcesScreen(
             ) {
                 Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("完成", maxLines = 1)
+                Text(if (pickMode) "返回" else "完成", maxLines = 1)
             }
         },
     ) { contentPadding ->
@@ -1348,50 +1349,79 @@ fun SourcesScreen(
                 ListHeader(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
-                ) { Text("书源管理", fontWeight = FontWeight.Bold) }
+                ) { Text(if (pickMode) "选择搜索书源" else "书源管理", fontWeight = FontWeight.Bold) }
             }
             all.forEach { s ->
                 val enabled = ctrl.sourceManager.isEnabled(s.id)
                 val isLegado = s.kind == BookSourceManager.KIND_LEGADO
-                item {
-                    SwitchButton(
-                        checked = enabled,
-                        onCheckedChange = {
-                            ctrl.sourceManager.setEnabled(s.id, it)
-                            if (it) {
+                if (pickMode) {
+                    val selected = s.id == ctrl.selectedSourceId
+                    item {
+                        RadioButton(
+                            selected = selected,
+                            onSelect = {
                                 ctrl.selectedSourceId = s.id
-                            }
-                            refresh++
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, spec)
-                            .combinedClickable(
-                                onClick = {
-                                    val next = !enabled
-                                    ctrl.sourceManager.setEnabled(s.id, next)
-                                    if (next) ctrl.selectedSourceId = s.id
-                                    refresh++
-                                },
-                                onLongClick = {
-                                    if (isLegado) {
-                                        ctrl.sourceManager.deleteLegado(s.id)
+                                onSelected()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .transformedHeight(this, spec),
+                            transformation = SurfaceTransformation(spec),
+                            label = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            secondaryLabel = {
+                                Text(
+                                    buildString {
+                                        append(if (s.isComic) "漫画源" else "小说源")
+                                        if (!enabled) append(" · 已停用")
+                                        else if (selected) append(" · 当前选中")
+                                    },
+                                    maxLines = 1,
+                                )
+                            },
+                        )
+                    }
+                } else {
+                    item {
+                        SwitchButton(
+                            checked = enabled,
+                            onCheckedChange = {
+                                ctrl.sourceManager.setEnabled(s.id, it)
+                                if (it) {
+                                    ctrl.selectedSourceId = s.id
+                                }
+                                refresh++
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .transformedHeight(this, spec)
+                                .combinedClickable(
+                                    onClick = {
+                                        val next = !enabled
+                                        ctrl.sourceManager.setEnabled(s.id, next)
+                                        if (next) ctrl.selectedSourceId = s.id
                                         refresh++
-                                        ctrl.toast("已删除书源：${s.name}")
-                                    }
-                                },
-                            ),
-                        transformation = SurfaceTransformation(spec),
-                        label = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = {
-                            Text(
-                                if (isLegado) "Legado · 长按删除"
-                                else if (s.isComic) "漫画源" else "小说源"
-                            )
-                        },
-                    )
+                                    },
+                                    onLongClick = {
+                                        if (isLegado) {
+                                            ctrl.sourceManager.deleteLegado(s.id)
+                                            refresh++
+                                            ctrl.toast("已删除书源：${s.name}")
+                                        }
+                                    },
+                                ),
+                            transformation = SurfaceTransformation(spec),
+                            label = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            secondaryLabel = {
+                                Text(
+                                    if (isLegado) "Legado · 长按删除"
+                                    else if (s.isComic) "漫画源" else "小说源"
+                                )
+                            },
+                        )
+                    }
                 }
             }
+            if (!pickMode) {
             item {
                 ListSubHeader(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
@@ -1442,6 +1472,7 @@ fun SourcesScreen(
                     icon = { Icon(Icons.Rounded.AddLink, null) },
                     label = { Text("导入订阅") },
                 )
+            }
             }
         }
     }
